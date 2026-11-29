@@ -22,6 +22,9 @@ public:
     bool AiRoute() const { return ai_route_.load(); }
     bool UsesLocalAudio() const { return local_audio_.load(); }
     void QueueAiDownlink(std::unique_ptr<AudioStreamPacket> packet);
+    void BeginAiReply(uint64_t token);
+    void FinishAiReply(uint64_t token);
+    bool HandleAiDebugCommand(const char* line);
     std::unique_ptr<AudioStreamPacket> PopPhoneUplink();
     bool AiPlaybackIdle();
     bool AiAudioFailed() const { return AiAudioFailure() != PhoneAiFailure::None; }
@@ -41,7 +44,9 @@ private:
     std::atomic<bool> ai_route_{false};
     std::atomic<bool> local_audio_{false};
     std::mutex ai_mutex_;
-    PhonePcmRing ai_downlink_;
+    PhoneAiPlayout ai_downlink_;
+    uint64_t ai_reply_token_ = 0;
+    PhoneAiPlayout::Frame ai_previous_frame_ = PhoneAiPlayout::Frame::Idle;
     int16_t* ai_storage_ = nullptr;
     std::deque<std::unique_ptr<AudioStreamPacket>> phone_uplink_;
     std::atomic<PhoneAiFailure> ai_failure_{PhoneAiFailure::None};

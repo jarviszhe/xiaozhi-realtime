@@ -1447,6 +1447,10 @@ def _configure_build(
     defaults.append(fragment.as_posix())
     _run_idf(
         f"-DIDF_TARGET={target}",
+        # An earlier diagnostic build may have cached an alternate SDKCONFIG.
+        # Reset its destination as well as its defaults, otherwise Kconfig keeps
+        # the old profile's values and the board preset never becomes effective.
+        f"-DSDKCONFIG={sdkconfig.resolve().as_posix()}",
         f"-DSDKCONFIG_DEFAULTS={';'.join(defaults)}",
         f"-DBOARD_NAME={board_name}",
         "reconfigure",

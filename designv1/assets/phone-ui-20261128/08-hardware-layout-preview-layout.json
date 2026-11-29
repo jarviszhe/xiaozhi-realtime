@@ -1,0 +1,74 @@
+[
+  {
+    "text": "等待网关按键确认",
+    "x": 42,
+    "y": 30,
+    "w": 352,
+    "h": 25,
+    "font_height": 25,
+    "long_mode": 0
+  },
+  {
+    "text": "",
+    "x": 402,
+    "y": 31,
+    "w": 44,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "布局预览 · 不发送配网或绑定请求",
+    "x": 42,
+    "y": 60,
+    "w": 400,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "GW-582ABDD5C5EC",
+    "x": 42,
+    "y": 86,
+    "w": 400,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "Key1",
+    "x": 83,
+    "y": 147,
+    "w": 48,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "请在经典 ESP32 网关上\n短按一次 Key1（BOOT）键\n\n不要长按，也不要按 RESET",
+    "x": 148,
+    "y": 118,
+    "w": 278,
+    "h": 78,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "布局预览 · 此处显示剩余确认时间",
+    "x": 42,
+    "y": 196,
+    "w": 400,
+    "h": 39,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "取消",
+    "x": 42,
+    "y": 263,
+    "w": 104,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  }
+]

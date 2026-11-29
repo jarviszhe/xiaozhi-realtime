@@ -4,6 +4,9 @@
 #include <string>
 #include "realtime/config.h"
 
+// Text summarization uses the same regional workspace and key as Realtime.
+inline constexpr char kCallSummaryModel[] = "qwen3.8-flash";
+
 struct CallRecordCloudResult {
     bool transcript_complete = false;
     bool summary_complete = false;

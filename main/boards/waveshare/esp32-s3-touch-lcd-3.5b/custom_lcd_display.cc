@@ -70,7 +70,11 @@ bool CustomLcdDisplay::HandleUiDebugCommand(const char* command) {
     if (!strcmp(command, "ui screenshot"))
         return ExportUiSnapshot();
     DisplayLockGuard lock(this);
-    return lock && phone_settings_ && phone_settings_->Command(command);
+    if (!lock)
+        return false;
+    if (touch_ && touch_->Command(command))
+        return true;
+    return phone_settings_ && phone_settings_->Command(command);
 #else
     return false;
 #endif
@@ -125,8 +129,10 @@ bool CustomLcdDisplay::ExportUiSnapshot() {
         DisplayLockGuard lock(this);
         if (lock && lv_draw_buf_init(&buffer, width_, height_, LV_COLOR_FORMAT_RGB565, stride,
                                      pixels, size) == LV_RESULT_OK) {
-            success = lv_snapshot_take_to_draw_buf(lv_screen_active(), LV_COLOR_FORMAT_RGB565,
-                                                   &buffer) == LV_RESULT_OK;
+            auto* root =
+                touch_ && touch_->DebugOverlay() ? touch_->DebugOverlay() : lv_screen_active();
+            success =
+                lv_snapshot_take_to_draw_buf(root, LV_COLOR_FORMAT_RGB565, &buffer) == LV_RESULT_OK;
         }
     }
     if (success) {
@@ -186,6 +192,7 @@ void CustomLcdDisplay::lvgl_port_flush_callback(lv_display_t* drv, const lv_area
     assert(drv != NULL);
     esp_lcd_panel_handle_t panel_handle = (esp_lcd_panel_handle_t)lv_display_get_driver_data(drv);
     assert(panel_handle != NULL);
+    auto* owner = static_cast<CustomLcdDisplay*>(lv_display_get_user_data(drv));
 
     size_t len = lv_area_get_size(area);
     lv_draw_sw_rgb565_swap(color_map, len);
@@ -335,6 +342,8 @@ void CustomLcdDisplay::lvgl_port_flush_callback(lv_display_t* drv, const lv_area
                 lv_disp_flush_ready(drv);
                 return;
             }
+            if (owner && owner->touch_)
+                owner->touch_->PollController();
             // printf("i: %d, x_draw_start: %d, x_draw_end: %d, y_draw_start: %d, y_draw_end:
             // %d\r\n", i, x_draw_start, x_draw_end, y_draw_start, y_draw_end);
             esp_err_t result = esp_lcd_panel_draw_bitmap(panel_handle, x_draw_start, y_draw_start,
@@ -385,7 +394,8 @@ CustomLcdDisplay::CustomLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_p
     ESP_LOGI(TAG, "Initialize LVGL port");
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
     port_cfg.task_priority = 1;
-    port_cfg.timer_period_ms = 50;
+    // Touch input polls at 20 ms; a 50 ms LVGL tick made short taps unreliable.
+    port_cfg.timer_period_ms = 5;
     // LCD command polling and queued transfers share SPI2's bus lock. Keep
     // their LVGL owner on the same core as the ISR selected by InitializeSpi.
     port_cfg.task_affinity = 0;
@@ -458,6 +468,7 @@ CustomLcdDisplay::CustomLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_p
     lv_display_set_buffers(display_, buf1, NULL, buffer_size * color_bytes,
                            LV_DISPLAY_RENDER_MODE_FULL);
     lv_display_set_driver_data(display_, panel_);
+    lv_display_set_user_data(display_, this);
     lvgl_port_unlock();
 
 #endif

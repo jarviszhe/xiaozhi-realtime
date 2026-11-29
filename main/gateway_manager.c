@@ -26,6 +26,8 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "gateway_alloc_diagnostics.h"
+#include "gateway_control_window.h"
 #include "gateway_tcp_diagnostics.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
@@ -206,6 +208,16 @@ static bool hmac(const uint8_t* key, const void* data, size_t len, uint8_t* out)
         err = psa_mac_compute(id, PSA_ALG_HMAC(PSA_ALG_SHA_256), data, len, out, 32, &written);
     psa_destroy_key(id);
     psa_reset_key_attributes(&attr);
+    if (err != PSA_SUCCESS || written != 32)
+        ESP_LOGE(TAG,
+                 "HMAC_FAILURE status=%ld written=%u internal_free=%u internal_min=%u "
+                 "internal_largest=%u psram_free=%u psram_largest=%u",
+                 (long)err, (unsigned)written,
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     return err == PSA_SUCCESS && written == 32;
 }
 static bool proof(const uint8_t* key, const void* data, size_t len, const uint8_t* signature) {
@@ -1154,12 +1166,8 @@ static bool control_send(int fd, control_packet_t* p, const binding_t* binding) 
     }
     return transfer(fd, p, sizeof(*p), true);
 }
-static bool control_receive(int fd, control_packet_t* p, int type, bool authenticated,
-                            const binding_t* binding) {
-    if (!transfer(fd, p, sizeof(*p), false)) {
-        ESP_LOGW(TAG, "control receive failed expected_type=%d", type);
-        return false;
-    }
+static bool control_validate(const control_packet_t* p, int type, bool authenticated,
+                             const binding_t* binding) {
     if (memcmp(p->magic, "GWC1", 4) || p->version != 1 || p->type != type ||
         p->port != GM_MEDIA_PORT || memcmp(p->node, binding->peer, 6) ||
         memcmp(p->target, s_id, 6)) {
@@ -1172,6 +1180,150 @@ static bool control_receive(int fd, control_packet_t* p, int type, bool authenti
         ESP_LOGW(TAG, "control proof rejected expected_type=%d", type);
     return valid;
 }
+static bool control_receive(int fd, control_packet_t* p, int type, bool authenticated,
+                            const binding_t* binding) {
+    if (!transfer(fd, p, sizeof(*p), false)) {
+        ESP_LOGW(TAG, "control receive failed expected_type=%d", type);
+        return false;
+    }
+    return control_validate(p, type, authenticated, binding);
+}
+
+// Keep later heartbeats in flight when one TCP segment is lost. Stop-and-wait
+// leaves no following segments to produce duplicate ACKs, so a single loss can
+// otherwise occupy the entire control deadline in exponential RTO backoff.
+// The legacy gateway still receives the exact same ordered, signed frames.
+static uint32_t host_heartbeats(int fd, const binding_t* binding, const uint8_t* client,
+                                const uint8_t* server, control_packet_t* out,
+                                control_packet_t* pong, bool phone_capable) {
+    gateway_control_window_t window;
+    gateway_control_window_init(&window, now_ms(), phone_capable ? 500 : 2000);
+    control_packet_t frame;
+    size_t received = 0;
+    bool waiting_meta = false;
+    int64_t diagnostic_at = now_ms() + 1000;
+    ESP_LOGI(TAG, "CONTROL_PIPELINE interval_ms=%u maximum_pending=%u deadline_ms=%d",
+             window.interval_ms, GATEWAY_CONTROL_FLIGHT, GATEWAY_CONTROL_DEADLINE_MS);
+    while (wifi_online() && gateway_manager_ready()) {
+        int64_t now = now_ms();
+        gateway_tcp_diag_poll();
+        if (gateway_control_expired(&window, now)) {
+            ESP_LOGW(TAG, "control heartbeat timeout expected=%" PRIu32 " pending=%" PRIu32,
+                     window.acknowledged + 1, gateway_control_pending(&window));
+            break;
+        }
+        uint32_t sequence = gateway_control_next(&window, now);
+        if (sequence) {
+            packet_init(out, C_PING, binding);
+            out->sequence = sequence;
+            memcpy(out->client_nonce, client, 16);
+            memcpy(out->server_nonce, server, 16);
+            if (!control_send(fd, out, binding) || !gateway_control_sent(&window, sequence, now))
+                break;
+        } else if (window.sent == UINT32_MAX && !gateway_control_pending(&window)) {
+            break;  // Repeat the nonce handshake rather than wrapping sequences.
+        }
+        if (gateway_control_pending(&window) && now >= diagnostic_at &&
+            now - window.sent_ms[window.acknowledged % GATEWAY_CONTROL_FLIGHT] >= 1000) {
+            gateway_tcp_diag_request(
+                fd, false, now - window.sent_ms[window.acknowledged % GATEWAY_CONTROL_FLIGHT]);
+            diagnostic_at = now + 1000;
+        }
+        fd_set read_set;
+        FD_ZERO(&read_set);
+        FD_SET(fd, &read_set);
+        struct timeval timeout = {.tv_usec = 50000};
+        int selected = select(fd + 1, &read_set, NULL, NULL, &timeout);
+        if (selected < 0) {
+            if (errno == EINTR)
+                continue;
+            ESP_LOGW(TAG, "control select failed errno=%d", errno);
+            break;
+        }
+        if (!selected)
+            continue;
+        int n = recv(fd, (uint8_t*)&frame + received, sizeof(frame) - received, MSG_DONTWAIT);
+        if (n <= 0) {
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+                continue;
+            ESP_LOGW(TAG, "control pipeline receive result=%s errno=%d partial=%u",
+                     n ? "error" : "eof", n ? errno : 0, (unsigned)received);
+            break;
+        }
+        received += n;
+        if (received != sizeof(frame))
+            continue;  // Partial frames never postpone the next scheduled PING.
+        received = 0;
+        const int expected_type = waiting_meta ? PHONE_STATUS_TYPE : C_PONG;
+        if (!control_validate(&frame, expected_type, true, binding) ||
+            !gateway_control_pending(&window) || frame.sequence != window.acknowledged + 1 ||
+            memcmp(frame.client_nonce, client, 16) || memcmp(frame.server_nonce, server, 16)) {
+            ESP_LOGW(TAG, "control pipeline rejected expected_type=%d expected_seq=%" PRIu32,
+                     expected_type, window.acknowledged + 1);
+            break;
+        }
+        if (!waiting_meta) {
+            *pong = frame;
+            waiting_meta = pong->reserved[CONTROL_PHONE_CAPS] == PHONE_CONTROL_VERSION;
+            if (waiting_meta)
+                continue;
+        }
+        phone_status_t phone = {0};
+        if (waiting_meta) {
+            memcpy(&phone, &frame.session, sizeof(phone));
+            if (!phone_status_valid(&phone)) {
+                ESP_LOGW(TAG, "PHONE_STATUS invalid_payload");
+                break;
+            }
+        }
+        if (!gateway_control_ack(&window, pong->sequence, now_ms())) {
+            ESP_LOGW(TAG, "control pipeline reply expired sequence=%" PRIu32, pong->sequence);
+            break;
+        }
+        if (waiting_meta) {
+            xSemaphoreTake(s_mutex, portMAX_DELAY);
+            bool changed = !s_phone_available || phone.revision != s_phone_status.revision;
+            s_phone_status = phone;
+            s_phone_duration_ms = get_u32(&pong->reserved[CONTROL_PHONE_CALL_ID]);
+            s_phone_available = true;
+            s_phone_seen_at = now_ms();
+            xSemaphoreGive(s_mutex);
+            if (changed)
+                ESP_LOGI(TAG,
+                         "PHONE_EVENT call_id=%" PRIu32 " revision=%" PRIu32
+                         " phase=%u setup=%u active=%u flags=%u remaining_ms=%u",
+                         phone.call_id, phone.revision, phone.phase, phone.setup, phone.active,
+                         phone.flags, phone.remaining_ms);
+            waiting_meta = false;
+        }
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        bool ack = phone_request_ack(&s_phone_request, pong->reserved[CONTROL_PHONE_ACK],
+                                     get_u16(&pong->reserved[CONTROL_PHONE_ACK + 1]),
+                                     pong->reserved[CONTROL_PHONE_ACK_RESULT]);
+        bool expired = phone_request_expire(&s_phone_request, now_ms());
+        phone_request_t request = s_phone_request;
+        s_remote_status = *pong;
+        s_have_remote = true;
+        xSemaphoreGive(s_mutex);
+        if (ack || expired)
+            ESP_LOGI(TAG, "PHONE_COMMAND_END command=%u request=%u result=%u", request.last_command,
+                     request.sequence, request.result);
+        if (expired)
+            break;
+        s_last_link = now_ms();
+        if (window.acknowledged == 1 || window.acknowledged % 15 == 0)
+            ESP_LOGI(TAG,
+                     "remote heartbeat hfp=%u sco=%u rate=%u rx=%" PRIu32 " tx=%" PRIu32
+                     " pending=%" PRIu32 " maximum_pending=%" PRIu32,
+                     pong->hfp, pong->sco, pong->rate, pong->rx, pong->tx,
+                     gateway_control_pending(&window), window.maximum_pending);
+    }
+    ESP_LOGI(TAG,
+             "CONTROL_PIPELINE end sent=%" PRIu32 " acknowledged=%" PRIu32
+             " maximum_pending=%" PRIu32,
+             window.sent, window.acknowledged, window.maximum_pending);
+    return window.acknowledged;
+}
 static bool session(int fd, uint32_t ip, const binding_t* binding) {
     ++s_tcp_diag_session;
     bool authenticated_ready = false;
@@ -1183,6 +1335,19 @@ static bool session(int fd, uint32_t ip, const binding_t* binding) {
     const int no_delay = 1;
     if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &no_delay, sizeof(no_delay)))
         ESP_LOGW(TAG, "control TCP_NODELAY failed errno=%d", errno);
+    // Keep reliable control separate from periodic voice media. The video
+    // category retains priority and supports aggregation, unlike AC_VO.
+    // Retransmission and authenticated freshness deadlines remain unchanged.
+    const int control_tos = 4 << 5;
+    int actual_tos = -1;
+    socklen_t tos_size = sizeof(actual_tos);
+    const int set_tos = setsockopt(fd, IPPROTO_IP, IP_TOS, &control_tos, sizeof(control_tos));
+    const int get_tos = getsockopt(fd, IPPROTO_IP, IP_TOS, &actual_tos, &tos_size);
+    if (set_tos || get_tos || actual_tos != control_tos)
+        ESP_LOGW(TAG, "CONTROL_QOS failed requested=%d actual=%d set=%d get=%d errno=%d",
+                 control_tos, actual_tos, set_tos, get_tos, errno);
+    else
+        ESP_LOGI(TAG, "CONTROL_QOS requested=%d actual=%d queue=video", control_tos, actual_tos);
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
     control_packet_t out, in;
@@ -1225,65 +1390,19 @@ static bool session(int fd, uint32_t ip, const binding_t* binding) {
     enqueue(&connected);
     s_last_link = now_ms();
     ESP_LOGI(TAG, "authenticated control ready");
+    if (s_host) {
+        heartbeat = host_heartbeats(fd, binding, client, server, &out, &in,
+                                    in.reserved[CONTROL_PHONE_CAPS] == PHONE_CONTROL_VERSION);
+        goto done;
+    }
     for (uint32_t seq = 1; seq && wifi_online() && gateway_manager_ready(); ++seq) {
-        if (s_host) {
-            packet_init(&out, C_PING, binding);
-            out.sequence = seq;
-            memcpy(out.client_nonce, client, 16);
-            memcpy(out.server_nonce, server, 16);
-            if (!control_send(fd, &out, binding) ||
-                !control_receive(fd, &in, C_PONG, true, binding))
-                break;
-        } else {
-            if (!control_receive(fd, &in, C_PING, true, binding))
-                break;
-        }
+        if (!control_receive(fd, &in, C_PING, true, binding))
+            break;
         if (in.sequence != seq || memcmp(in.client_nonce, client, 16) ||
             memcmp(in.server_nonce, server, 16)) {
             ESP_LOGW(TAG, "control heartbeat rejected expected_seq=%" PRIu32 " actual_seq=%" PRIu32,
                      seq, in.sequence);
             break;
-        }
-        if (s_host) {
-            xSemaphoreTake(s_mutex, portMAX_DELAY);
-            bool ack = phone_request_ack(&s_phone_request, in.reserved[CONTROL_PHONE_ACK],
-                                         get_u16(&in.reserved[CONTROL_PHONE_ACK + 1]),
-                                         in.reserved[CONTROL_PHONE_ACK_RESULT]);
-            bool expired = phone_request_expire(&s_phone_request, now_ms());
-            phone_request_t request = s_phone_request;
-            xSemaphoreGive(s_mutex);
-            if (ack || expired)
-                ESP_LOGI(TAG, "PHONE_COMMAND_END command=%u request=%u result=%u",
-                         request.last_command, request.sequence, request.result);
-            // Drop this connection after an uncertain timeout; never replay.
-            if (expired)
-                break;
-            if (in.reserved[CONTROL_PHONE_CAPS] == PHONE_CONTROL_VERSION) {
-                control_packet_t meta;
-                if (!control_receive(fd, &meta, PHONE_STATUS_TYPE, true, binding) ||
-                    meta.sequence != seq || memcmp(meta.client_nonce, client, 16) ||
-                    memcmp(meta.server_nonce, server, 16))
-                    break;
-                phone_status_t phone;
-                memcpy(&phone, &meta.session, sizeof(phone));
-                if (!phone_status_valid(&phone)) {
-                    ESP_LOGW(TAG, "PHONE_STATUS invalid_payload");
-                    break;
-                }
-                xSemaphoreTake(s_mutex, portMAX_DELAY);
-                bool changed = !s_phone_available || phone.revision != s_phone_status.revision;
-                s_phone_status = phone;
-                s_phone_duration_ms = get_u32(&in.reserved[CONTROL_PHONE_CALL_ID]);
-                s_phone_available = true;
-                s_phone_seen_at = now_ms();
-                xSemaphoreGive(s_mutex);
-                if (changed)
-                    ESP_LOGI(TAG,
-                             "PHONE_EVENT call_id=%" PRIu32 " revision=%" PRIu32
-                             " phase=%u setup=%u active=%u flags=%u remaining_ms=%u",
-                             phone.call_id, phone.revision, phone.phase, phone.setup, phone.active,
-                             phone.flags, phone.remaining_ms);
-            }
         }
         heartbeat = seq;
         s_last_link = now_ms();
@@ -1291,20 +1410,15 @@ static bool session(int fd, uint32_t ip, const binding_t* binding) {
         s_remote_status = in;
         s_have_remote = true;
         xSemaphoreGive(s_mutex);
-        if (!s_host) {
-            packet_init(&out, C_PONG, binding);
-            out.sequence = seq;
-            memcpy(out.client_nonce, client, 16);
-            memcpy(out.server_nonce, server, 16);
-            if (!control_send(fd, &out, binding))
-                break;
-        } else if (seq == 1 || seq % 15 == 0) {
-            ESP_LOGI(TAG, "remote heartbeat hfp=%u sco=%u rate=%u rx=%" PRIu32 " tx=%" PRIu32,
-                     in.hfp, in.sco, in.rate, in.rx, in.tx);
-        }
-        vTaskDelay(pdMS_TO_TICKS(
-            s_host ? (in.reserved[CONTROL_PHONE_CAPS] == PHONE_CONTROL_VERSION ? 500 : 2000) : 10));
+        packet_init(&out, C_PONG, binding);
+        out.sequence = seq;
+        memcpy(out.client_nonce, client, 16);
+        memcpy(out.server_nonce, server, 16);
+        if (!control_send(fd, &out, binding))
+            break;
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
+
 done:
     ESP_LOGW(TAG, "control closed role=%s authenticated=%d heartbeat=%" PRIu32 " age_ms=%" PRId64,
              s_host ? "s3" : "gateway", authenticated_ready, heartbeat,
@@ -1505,6 +1619,7 @@ static void worker(void* arg) {
     if (!s_host && s_bound && s_binding.ssid[0] && s_hooks.configure)
         s_hooks.configure(s_binding.ssid, s_binding.password);
     while (true) {
+        gateway_alloc_diag_poll();
         event_t e;
         if (s_host) {
             xSemaphoreTake(s_mutex, portMAX_DELAY);
@@ -1702,6 +1817,7 @@ static void worker(void* arg) {
     }
 }
 esp_err_t gateway_manager_start(bool host, const gateway_manager_hooks_t* hooks) {
+    gateway_alloc_diag_start();
     if (psa_crypto_init() != PSA_SUCCESS)
         return ESP_FAIL;
     if (!crypto_selftest())

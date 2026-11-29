@@ -1332,6 +1332,8 @@ if(CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_LCD_3_5B AND CONFIG_GATEWAY_MANAGE
         DEPENDS "${PHONE_UI_SOURCE}" "${PROJECT_DIR}/scripts/generate_phone_ui_font.py"
             "${NOTO_FONTS_PATH}/scripts/glyph_provider.py"
             "${NOTO_FONTS_PATH}/cbin/font_noto_sans_common_16_4.bin"
+            "${NOTO_FONTS_PATH}/cbin/font_noto_sans_common_30_4.bin"
+            "${NOTO_FONTS_PATH}/cbin/font_noto_sans_common_14_1.bin"
         VERBATIM)
     target_sources(${COMPONENT_LIB} PRIVATE "${PHONE_UI_FONT}")
 endif()

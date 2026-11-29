@@ -60,6 +60,7 @@
 #define AS_EVENT_RAW_CAPTURE (1 << 5)
 #define AS_EVENT_PCM_CAPTURE (1 << 3)
 #define AS_EVENT_AUDIO_INPUT_STOP_REQUEST (1 << 4)
+#define AS_EVENT_MIC_MONITOR (1 << 6)
 
 #define AS_OPUS_GET_FRAME_DRU_ENUM(duration_ms)                  \
     ((duration_ms) == 5     ? ESP_OPUS_ENC_FRAME_DURATION_5_MS   \
@@ -187,6 +188,8 @@ private:
     bool RecreateInputResamplerLocked();
     size_t input_resampler_frame_samples_ = 0;
     esp_ae_rate_cvt_handle_t output_resampler_ = nullptr;
+    size_t output_resampler_frame_samples_ = 0;
+    bool ConvertOutputPcm(std::vector<int16_t>& pcm);
 
     // Encoder/Decoder state
     int encoder_sample_rate_ = 16000;

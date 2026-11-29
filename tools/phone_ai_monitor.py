@@ -1,4 +1,4 @@
-"""Record both phone-bridge serial ports without resetting either board.
+"""Record phone-bridge serial ports without resetting boards by default.
 
 The command/tail API binds to loopback. Keep this running in a separate terminal
 while phone_ai_bench.py drives Android. POST /close releases both serial ports.
@@ -10,14 +10,25 @@ import serial
 
 parser=argparse.ArgumentParser()
 parser.add_argument('--output',type=Path,required=True)
+parser.add_argument('--ports', nargs='+', default=['COM3', 'COM5'],
+                    help='Serial ports to capture; use --ports COM3 for S3-only diagnostics')
+parser.add_argument('--listen-port', type=int, default=7330,
+                    help='Loopback API port; separate monitors must use different ports')
+parser.add_argument('--reset', action='store_true',
+                    help='Explicitly pulse RTS reset on selected ports and capture their boot')
+parser.add_argument('--usb-reset', action='store_true',
+                    help='Use the installed esptool USB-Serial/JTAG reset timing with --reset')
 args=parser.parse_args()
 root=args.output; root.mkdir(parents=True,exist_ok=False)
 ports={}; records={}; locks={}
-for name in ('COM3','COM5'):
+for name in dict.fromkeys(args.ports):
     s=serial.Serial(); s.port=name; s.baudrate=115200; s.timeout=.15
     s.dtr=False; s.rts=False; s.open()
     s.set_buffer_size(rx_size=262144,tx_size=8192)
     ports[name]=s; records[name]=[]; locks[name]=threading.Lock()
+    if args.reset:
+        from esptool.reset import HardReset
+        HardReset(s, uses_usb=args.usb_reset).reset()
 def reader(name):
     pending=b''
     with (root/('serial-'+name+'.jsonl')).open('a',encoding='utf8',buffering=1) as f:
@@ -55,5 +66,5 @@ class Api(BaseHTTPRequestHandler):
         except Exception as e:
             b=json.dumps({'error':str(e)}).encode(); self.send_response(500)
         self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
-print('monitor listening 127.0.0.1:7330',flush=True)
-ThreadingHTTPServer(('127.0.0.1',7330),Api).serve_forever()
+print(f'monitor listening 127.0.0.1:{args.listen_port}',flush=True)
+ThreadingHTTPServer(('127.0.0.1',args.listen_port),Api).serve_forever()

@@ -1,0 +1,13 @@
+{
+  "result": "PASS",
+  "reviewed_screenshots": 21,
+  "basis": "design/最终版",
+  "method": "viewed actual RGB565 screenshots; checked labels and interaction traces",
+  "intentional_boundaries": [
+    "Voice rules and manual takeover unavailable",
+    "Hardware confirmation screenshot explicitly render-only",
+    "Real SD low-space errors retained",
+    "Reprovision request ends with actual failure feedback; no success claimed"
+  ],
+  "firmware_sha256": "b29c0f2b4d4124246ed38b8eea60c57239aab521c753d52b2911bab63586619a"
+}

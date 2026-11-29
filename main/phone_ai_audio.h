@@ -39,6 +39,131 @@ private:
     size_t capacity_ = 0, read_ = 0, size_ = 0;
 };
 
+// Preserve the 20 ms media clock after a short task scheduling stall. The caller
+// still sends at most one packet per yielded iteration; bound catch-up debt so
+// a long suspension cannot cause an unbounded burst of overdue datagrams.
+class PhoneMediaClock {
+public:
+    void Reset() { next_us_ = 0; }
+    bool Due(int64_t now_us) const { return now_us >= next_us_; }
+    void Sent(int64_t now_us) {
+        next_us_ = next_us_ ? std::max(next_us_ + INT64_C(20000), now_us - INT64_C(100000))
+                            : now_us + INT64_C(20000);
+    }
+
+private:
+    int64_t next_us_ = 0;
+};
+
+// The phone clock cannot stop while cloud PCM arrives in irregular chunks.
+// Hold complete source frames before starting/restarting instead of consuming a
+// partial frame and splicing silence into every cloud chunk. Callers provide
+// storage (PSRAM on the phone board) and serialize producer/consumer access.
+class PhoneAiPlayout {
+public:
+    static constexpr size_t kRate = 24000, kFrame = kRate / 50;
+    static constexpr unsigned kBaseMs = 960, kMaximumMs = 2400;
+    enum class Frame { Idle, Prefill, Audio, Refill };
+    struct Stats {
+        uint32_t received = 0, played = 0, underruns = 0;
+        uint32_t prefill_frames = 0, refill_frames = 0, tail_padding = 0;
+        uint32_t first_play_delay_ms = 0, arrival_gap_max_ms = 0;
+        uint32_t minimum_queued = UINT32_MAX;
+    };
+    void Attach(int16_t* data, size_t capacity) { queue_.Attach(data, capacity); }
+    void Reset() {
+        queue_.Clear();
+        stats_ = {};
+        active_ = done_ = playing_ = started_ = false;
+        first_us_ = last_us_ = 0;
+        first_samples_ = 0;
+        target_ms_ = kBaseMs;
+    }
+    void Begin() {
+        Reset();
+        active_ = true;
+    }
+    // Stop immediately without erasing the last reply's diagnostic counters
+    // or caller-owned PCM bytes. A later Begin/Reset isolates the next reply.
+    void Abort() {
+        queue_.Clear();
+        active_ = done_ = playing_ = false;
+    }
+    void Finish() { done_ = true; }
+    bool Push(const int16_t* pcm, size_t count, int64_t now_us) {
+        if (!active_ || done_ || !count || !queue_.Push(pcm, count))
+            return false;
+        if (!stats_.received) {
+            first_us_ = now_us;
+            first_samples_ = count;
+        } else {
+            stats_.arrival_gap_max_ms = std::max<uint32_t>(
+                stats_.arrival_gap_max_ms, std::max<int64_t>(0, now_us - last_us_) / 1000);
+        }
+        last_us_ = now_us;
+        stats_.received += count;
+        if (!started_) {
+            // Observe delivery falling behind realtime before the first word.
+            // A healthy stream starts with 960 ms; a slow stream needs reserve.
+            // Recompute from current lag so catch-up can release a stale high
+            // initial target. Once started, underrun recovery retains its own
+            // larger reserve; delivery catch-up cannot shrink that reserve.
+            const int64_t supplied_ms = (stats_.received - first_samples_) / (kRate / 1000);
+            const int64_t lag_ms = (now_us - first_us_) / 1000 - supplied_ms;
+            target_ms_ = unsigned(std::clamp<int64_t>(kBaseMs + 2 * lag_ms, kBaseMs, kMaximumMs));
+        }
+        return true;
+    }
+    Frame Pop(int16_t* pcm, int64_t now_us) {
+        std::fill(pcm, pcm + kFrame, 0);
+        if (!active_ || !stats_.received || (done_ && !queue_.size()))
+            return Frame::Idle;
+        if (!playing_) {
+            const size_t target_samples = target_ms_ * (kRate / 1000);
+            // Once initial waiting approaches one second, do not wait an
+            // entire cloud chunk merely to cover <=40ms of adaptive reserve.
+            // Keep the 960ms base, never apply this to recovery, and do not
+            // impose a deadline that starts a genuinely slow stream too soon.
+            const bool initial_slack = !started_ && now_us - first_us_ >= 800000 &&
+                                       queue_.size() >= kBaseMs * (kRate / 1000) &&
+                                       queue_.size() + 2 * kFrame >= target_samples;
+            if (!done_ && queue_.size() < target_samples && !initial_slack) {
+                ++(started_ ? stats_.refill_frames : stats_.prefill_frames);
+                return started_ ? Frame::Refill : Frame::Prefill;
+            }
+            playing_ = true;
+            if (!started_) {
+                stats_.first_play_delay_ms = std::max<int64_t>(0, now_us - first_us_) / 1000;
+                started_ = true;
+            }
+        }
+        if (!done_ && queue_.size() < kFrame) {
+            playing_ = false;
+            ++stats_.underruns;
+            ++stats_.refill_frames;
+            target_ms_ = std::min(kMaximumMs, target_ms_ + kBaseMs);
+            return Frame::Refill;
+        }
+        const auto copied = queue_.Pop(pcm, kFrame);
+        stats_.played += copied;
+        stats_.tail_padding += kFrame - copied;
+        stats_.minimum_queued = std::min<uint32_t>(stats_.minimum_queued, queue_.size());
+        return Frame::Audio;
+    }
+    size_t size() const { return queue_.size(); }
+    unsigned target_ms() const { return target_ms_; }
+    bool drained() const { return done_ && !queue_.size(); }
+    const Stats& stats() const { return stats_; }
+
+private:
+    PhonePcmRing queue_;
+    Stats stats_;
+    bool active_ = false, done_ = false, playing_ = false, started_ = false;
+    int64_t first_us_ = 0, last_us_ = 0;
+    size_t first_samples_ = 0;
+    unsigned target_ms_ = kBaseMs;
+};
+
 // Streaming rational FIR: telephone 8/16 kHz <-> cloud 16/24 kHz.
 // Causal history survives 20 ms packets, is reset on every media/route epoch,
 // and filters before downsampling to avoid folding high frequencies into HFP.
@@ -80,17 +205,24 @@ public:
     bool Process(const int16_t* input, size_t count, int16_t* output, size_t capacity) {
         if (!source_ || count != source_ / 50 || capacity < target_ / 50)
             return false;
+        if (source_ == target_) {
+            std::copy(input, input + count, output);
+            return true;
+        }
         for (size_t i = 0; i < target_ / 50; ++i) {
             const size_t numerator = i * source_;
             const size_t index = numerator / target_;
             const unsigned phase = (numerator % target_) * phases_ / target_;
-            double value = 0;
+            // S3 has single-precision hardware FP. Double multiply/add in this
+            // 49-tap, 50-frames/s path invokes software arithmetic and can make
+            // the media clock run late while TLS and SD are also active.
+            float value = 0;
             for (size_t j = 0; j < kTaps; ++j) {
                 const int sample = int(index) - int(j);
                 value +=
                     coeffs_[phase][j] * (sample >= 0 ? input[sample] : history_[kTaps + sample]);
             }
-            output[i] = int16_t(std::clamp(std::lround(value), -32768L, 32767L));
+            output[i] = int16_t(std::clamp(std::lroundf(value), -32768L, 32767L));
         }
         std::copy(input + count - kTaps, input + count, history_.begin());
         return true;
@@ -100,5 +232,5 @@ private:
     static constexpr size_t kTaps = 49;
     unsigned source_ = 0, target_ = 0, phases_ = 0;
     std::array<int16_t, kTaps> history_{};
-    std::array<std::array<double, kTaps>, 3> coeffs_{};
+    std::array<std::array<float, kTaps>, 3> coeffs_{};
 };

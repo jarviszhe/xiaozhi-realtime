@@ -1,0 +1,403 @@
+{
+  "scope": "real S3 UI + injected LVGL input + Android local Telecom",
+  "physical_finger": "NOT_RUN",
+  "checks": [
+    {
+      "name": "control_2_0_bounds",
+      "passed": true,
+      "x": 170,
+      "y": 279,
+      "width": 140,
+      "height": 35
+    },
+    {
+      "name": "control_16_4_bounds",
+      "passed": true,
+      "x": 17,
+      "y": 93,
+      "width": 448,
+      "height": 65
+    },
+    {
+      "name": "page_8",
+      "passed": true,
+      "status": {
+        "page": "8",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "47"
+      }
+    },
+    {
+      "name": "control_20_0_bounds",
+      "passed": true,
+      "x": 9,
+      "y": 1,
+      "width": 144,
+      "height": 36
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "48"
+      }
+    },
+    {
+      "name": "actual_selection_position_retained",
+      "passed": true,
+      "chosen": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 240,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      },
+      "returned": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 240,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "settled_preclick_position_retained",
+      "passed": true,
+      "anchor": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 240,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      },
+      "returned": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 240,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    }
+  ],
+  "result": "PASS",
+  "history": [
+    {
+      "phase": "settle",
+      "time": 1795874845.8119874,
+      "base": 0,
+      "scroll": 216
+    },
+    {
+      "phase": "settle",
+      "time": 1795874846.336957,
+      "base": 0,
+      "scroll": 248
+    },
+    {
+      "phase": "settle",
+      "time": 1795874847.611134,
+      "base": 0,
+      "scroll": 240
+    },
+    {
+      "phase": "settle",
+      "time": 1795874848.165013,
+      "base": 0,
+      "scroll": 240
+    },
+    {
+      "phase": "settle",
+      "time": 1795874848.6619463,
+      "base": 0,
+      "scroll": 240
+    },
+    {
+      "phase": "settle",
+      "time": 1795874849.1675677,
+      "base": 0,
+      "scroll": 240
+    },
+    {
+      "phase": "detail",
+      "time": 1795874851.281703,
+      "base": 0,
+      "scroll": 240
+    },
+    {
+      "phase": "detail",
+      "time": 1795874851.838935,
+      "base": 0,
+      "scroll": 240
+    },
+    {
+      "phase": "detail",
+      "time": 1795874852.4169343,
+      "base": 0,
+      "scroll": 240
+    },
+    {
+      "phase": "detail",
+      "time": 1795874852.952973,
+      "base": 0,
+      "scroll": 240
+    }
+  ]
+}

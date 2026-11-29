@@ -858,6 +858,11 @@ class TargetConfigurationTests(unittest.TestCase):
                     "CONFIG_PROJECT_DEFAULT=y\n",
                     encoding="utf-8",
                 )
+                Path("build").mkdir()
+                Path("build/CMakeCache.txt").write_text(
+                    "SDKCONFIG:UNINITIALIZED=artifacts/old-profile/sdkconfig\n",
+                    encoding="utf-8",
+                )
 
                 with mock.patch.object(build, "_run_idf") as run_idf:
                     build._configure_build(
@@ -881,6 +886,7 @@ class TargetConfigurationTests(unittest.TestCase):
                 )
                 run_idf.assert_called_once_with(
                     "-DIDF_TARGET=esp32s3",
+                    f"-DSDKCONFIG={Path('sdkconfig').resolve().as_posix()}",
                     "-DSDKCONFIG_DEFAULTS="
                     "sdkconfig.defaults;build/xiaozhi-build.sdkconfig.defaults",
                     "-DBOARD_NAME=test-board",

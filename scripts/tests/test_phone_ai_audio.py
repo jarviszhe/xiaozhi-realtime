@@ -40,6 +40,30 @@ double tone(unsigned source, unsigned target, double hz) {
     return std::sqrt(power/n);
 }
 int main() {
+    PhoneMediaClock clock;
+    unsigned sent=0;
+    // Repeated 30ms scheduling stalls must not slow a five-minute media
+    // timeline by accumulating a fresh offset at each stall.
+    for (int64_t now=0;now<300000000;now+=10000) {
+        if (now%1000000>=400000 && now%1000000<430000) continue;
+        if (clock.Due(now)) { clock.Sent(now); ++sent; }
+    }
+    assert(sent==15000);
+    clock.Reset(); assert(clock.Due(1000000000)); clock.Sent(1000000000);
+    assert(!clock.Due(1000010000));
+    assert(clock.Due(1000020000));
+    // A long pause permits only bounded catch-up; return to normal pacing.
+    clock.Sent(2000000000);
+    unsigned recovery=0;
+    for (int64_t now=2000010000;now<2000200000;now+=10000)
+        if (clock.Due(now)) { clock.Sent(now); ++recovery; }
+    assert(recovery<=15);
+    PhoneRateConverter identity;
+    assert(identity.Configure(16000,16000));
+    int16_t unchanged[320], copied[320];
+    for (unsigned i=0;i<320;++i) unchanged[i]=int16_t(i*197-31000);
+    assert(identity.Process(unchanged,320,copied,320));
+    assert(std::equal(std::begin(unchanged),std::end(unchanged),std::begin(copied)));
     int16_t storage[7], output[9]; PhonePcmRing queue; queue.Attach(storage,7);
     const int16_t a[]={1,2,3,4,5}, b[]={6,7,8,9,10};
     assert(queue.Push(a,5)); assert(!queue.Push(b,5)); assert(queue.size()==5);

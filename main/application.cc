@@ -163,6 +163,8 @@ void Application::Initialize() {
         xEventGroupSetBits(event_group_, MAIN_EVENT_PLAYBACK_DRAINED);
     };
     callbacks.on_playback_progress = [this](uint32_t playback_id, uint32_t media_position_ms) {
+        if (CallRecords::Instance().OnPlaybackProgress(playback_id, media_position_ms))
+            return;
         notify_player_.OnPlaybackProgress(playback_id, media_position_ms);
     };
     audio_service_.SetCallbacks(callbacks);
@@ -954,6 +956,7 @@ void Application::InitializeProtocol() {
             if (phone_ai_mode_) {
                 phone_ai_listening_.store(false);
                 phone_ai_reply_done_.store(false);
+                phone_bridge_->BeginAiReply(token);
             }
 #endif
             Schedule([this, aliyun, token]() {
@@ -975,8 +978,10 @@ void Application::InitializeProtocol() {
         });
         aliyun->OnResponseDone([this, aliyun](uint64_t token) {
 #if CONFIG_PHONE_BRIDGE
-            if (phone_ai_mode_)
+            if (phone_ai_mode_) {
+                phone_bridge_->FinishAiReply(token);
                 phone_ai_reply_done_.store(true);
+            }
 #endif
             Schedule([this, aliyun, token]() {
                 if (protocol_.get() != aliyun || !aliyun->IsCurrentResponse(token))
@@ -1703,7 +1708,9 @@ void Application::StartNotification(std::string audio_url, std::vector<NotifySub
     }
 
     audio_service_.ResetDecoder();
-    uint32_t playback_id = ++notification_playback_id_;
+    // The high bit identifies local SD replay progress in CallRecords.
+    uint32_t playback_id = notification_playback_id_ =
+        (notification_playback_id_ + 1) & 0x7fffffffU;
     if (playback_id == 0) {
         playback_id = ++notification_playback_id_;
     }

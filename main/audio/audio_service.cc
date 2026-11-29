@@ -136,7 +136,8 @@ void AudioService::Start() {
     service_stopped_.store(false);
     xEventGroupClearBits(event_group_, AS_EVENT_AUDIO_TESTING_RUNNING | AS_EVENT_WAKE_WORD_RUNNING |
                                            AS_EVENT_AUDIO_PROCESSOR_RUNNING | AS_EVENT_PCM_CAPTURE |
-                                           AS_EVENT_AUDIO_INPUT_STOP_REQUEST);
+                                           AS_EVENT_AUDIO_INPUT_STOP_REQUEST |
+                                           AS_EVENT_MIC_MONITOR);
 
     esp_timer_start_periodic(audio_power_timer_, 1000000);
 
@@ -259,7 +260,8 @@ bool AudioService::ReadAudioData(std::vector<int16_t>& data, int sample_rate, in
 void AudioService::AudioInputTask() {
     constexpr EventBits_t kAudioInputActiveBits =
         AS_EVENT_AUDIO_TESTING_RUNNING | AS_EVENT_WAKE_WORD_RUNNING |
-        AS_EVENT_AUDIO_PROCESSOR_RUNNING | AS_EVENT_RAW_CAPTURE | AS_EVENT_PCM_CAPTURE;
+        AS_EVENT_AUDIO_PROCESSOR_RUNNING | AS_EVENT_RAW_CAPTURE | AS_EVENT_PCM_CAPTURE |
+        AS_EVENT_MIC_MONITOR;
 
     while (true) {
         EventBits_t bits = xEventGroupWaitBits(
@@ -295,7 +297,7 @@ void AudioService::AudioInputTask() {
             continue;
         }
 
-        if (bits & AS_EVENT_PCM_CAPTURE) {
+        if (bits & (AS_EVENT_PCM_CAPTURE | AS_EVENT_MIC_MONITOR)) {
             std::vector<int16_t> data;
             if (ReadAudioData(data, 16000, 320)) {
                 // Board input layouts put the microphone before any reference channel.
@@ -316,7 +318,10 @@ void AudioService::AudioInputTask() {
                     CapturePhonePcm(data.data(), data.size(), generation, true);
                 }
 #endif
-                PushTaskToEncodeQueue(kAudioTaskTypeEncodeToSendQueue, std::move(data));
+                // A diagnostic microphone capture can listen to local SD
+                // playback without enabling the telephone/cloud uplink.
+                if (bits & AS_EVENT_PCM_CAPTURE)
+                    PushTaskToEncodeQueue(kAudioTaskTypeEncodeToSendQueue, std::move(data));
                 continue;
             }
             vTaskDelay(pdMS_TO_TICKS(10) > 0 ? pdMS_TO_TICKS(10) : 1);
@@ -376,6 +381,11 @@ void AudioService::AudioInputTask() {
 }
 
 void AudioService::AudioOutputTask() {
+    // Reuse the bounded write buffer across frames instead of allocating and
+    // freeing it every 20 ms during continuous PCM playback.
+    std::vector<int16_t> chunk;
+    const size_t chunk_samples = codec_->output_sample_rate() / 50 * codec_->output_channels();
+    chunk.reserve(chunk_samples);
 #if CONFIG_PHONE_BRIDGE
     uint32_t phone_writes = 0;
     uint64_t phone_samples = 0, phone_sum_squares = 0;
@@ -411,9 +421,6 @@ void AudioService::AudioOutputTask() {
                                      "submitting PCM to codec; not measured acoustic playback");
 #endif
         // Limit cancellation latency to one 20 ms write plus the hardware DMA tail.
-        std::vector<int16_t> chunk;
-        const size_t chunk_samples = codec_->output_sample_rate() / 50 * codec_->output_channels();
-        chunk.reserve(chunk_samples);
         for (size_t offset = 0; offset < task.pcm.size(); offset += chunk_samples) {
             {
                 std::lock_guard<std::mutex> guard(audio_queue_mutex_);
@@ -516,12 +523,15 @@ void AudioService::CapturePhonePcm(const int16_t* pcm, size_t samples, uint32_t 
     if (generation != phone_capture_generation_ ||
         esp_timer_get_time() >= phone_capture_deadline_us_) {
         phone_capture_active_ = false;
+        xEventGroupClearBits(event_group_, AS_EVENT_MIC_MONITOR);
         return;
     }
     size_t bytes = std::min(samples * sizeof(int16_t), phone_capture_goal_ - phone_capture_used_);
     std::memcpy(phone_capture_ + phone_capture_used_, pcm, bytes);
     phone_capture_used_ += bytes;
     phone_capture_active_ = phone_capture_used_ < phone_capture_goal_;
+    if (!phone_capture_active_)
+        xEventGroupClearBits(event_group_, AS_EVENT_MIC_MONITOR);
 }
 
 bool AudioService::HandlePhoneDebugCommand(const char* line) {
@@ -600,6 +610,7 @@ bool AudioService::HandlePhoneDebugCommand(const char* line) {
         return false;
     const char* argument = line + 14;
     if (std::strcmp(argument, "stop") == 0) {
+        xEventGroupClearBits(event_group_, AS_EVENT_MIC_MONITOR);
         std::lock_guard<std::mutex> lock(phone_capture_mutex_);
         phone_capture_active_ = false;
         printf("PHONE_CAPTURE stopped bytes=%u goal=%u contention=%" PRIu32 "\n",
@@ -699,6 +710,10 @@ bool AudioService::HandlePhoneDebugCommand(const char* line) {
         phone_capture_active_ = true;
     }
     heap_caps_free(previous);
+    if (microphone)
+        xEventGroupSetBits(event_group_, AS_EVENT_MIC_MONITOR);
+    else
+        xEventGroupClearBits(event_group_, AS_EVENT_MIC_MONITOR);
     printf("PHONE_CAPTURE started ms=%u bytes=%u rate=%u generation=%" PRIu32 " source=%s\n",
            duration, unsigned(bytes), rate, generation, microphone ? "mic" : "playback");
     return true;
@@ -736,16 +751,16 @@ void AudioService::OpusCodecTask() {
             task.media_position_ms = packet->media_position_ms;
 
             bool decoded = false;
-            if (packet->pcm && packet->sample_rate == 24000 &&
-                packet->payload.size() % sizeof(int16_t) == 0 && packet->payload.size() <= 24000) {
+            // Stored calls are 16 kHz PCM; Realtime replies are 24 kHz PCM.
+            // Both must reach the same resampler/output path as decoded Opus.
+            if (packet->pcm && (packet->sample_rate == 16000 || packet->sample_rate == 24000) &&
+                !packet->payload.empty() && packet->payload.size() % sizeof(int16_t) == 0 &&
+                packet->payload.size() <= 24000) {
                 task.pcm.resize(packet->payload.size() / sizeof(int16_t));
                 std::memcpy(task.pcm.data(), packet->payload.data(), packet->payload.size());
                 SetDecodeSampleRate(packet->sample_rate, 20);
-                if (packet->sample_rate != codec_->output_sample_rate() &&
-                    output_resampler_ != nullptr) {
-                    ConvertPcmRate(output_resampler_, task.pcm, 1, task.pcm);
-                }
-                decoded = !task.pcm.empty();
+                decoded = decoder_sample_rate_ == packet->sample_rate && ConvertOutputPcm(task.pcm);
+                decoded = decoded && !task.pcm.empty();
             } else if (!packet->pcm) {
                 SetDecodeSampleRate(packet->sample_rate, packet->frame_duration);
                 if (opus_decoder_ != nullptr) {
@@ -767,17 +782,16 @@ void AudioService::OpusCodecTask() {
                     decoder_lock.unlock();
                     if (ret == ESP_AUDIO_ERR_OK) {
                         task.pcm.resize(out_frame.decoded_size / sizeof(int16_t));
-                        if (decoder_sample_rate_ != codec_->output_sample_rate() &&
-                            output_resampler_ != nullptr) {
-                            ConvertPcmRate(output_resampler_, task.pcm, 1, task.pcm);
-                        }
-                        decoded = !task.pcm.empty();
+                        decoded = ConvertOutputPcm(task.pcm) && !task.pcm.empty();
                     } else {
                         ESP_LOGE(TAG, "Failed to decode audio after resize, error code: %d", ret);
                     }
                 } else {
                     ESP_LOGE(TAG, "Audio decoder is not configured");
                 }
+            } else {
+                ESP_LOGW(TAG, "Rejected PCM playback rate=%d bytes=%u", packet->sample_rate,
+                         unsigned(packet->payload.size()));
             }
 
             lock.lock();
@@ -915,6 +929,30 @@ bool AudioService::WaitForEncodeIdle(int timeout_ms) {
     });
 }
 
+bool AudioService::ConvertOutputPcm(std::vector<int16_t>& pcm) {
+    if (pcm.empty())
+        return false;
+    if (decoder_sample_rate_ == codec_->output_sample_rate())
+        return true;
+    // The streaming rate converter must not retain phase across frame-size
+    // changes, including a WAV's short final frame and PCM/Opus transitions.
+    if (output_resampler_ && output_resampler_frame_samples_ &&
+        output_resampler_frame_samples_ != pcm.size()) {
+        esp_ae_rate_cvt_close(output_resampler_);
+        output_resampler_ = nullptr;
+    }
+    if (!output_resampler_) {
+        auto cfg = RATE_CVT_CFG(decoder_sample_rate_, codec_->output_sample_rate(), ESP_AUDIO_MONO);
+        const auto ret = esp_ae_rate_cvt_open(&cfg, &output_resampler_);
+        if (!output_resampler_) {
+            ESP_LOGE(TAG, "Failed to create output resampler, error code: %d", ret);
+            return false;
+        }
+    }
+    output_resampler_frame_samples_ = pcm.size();
+    return ConvertPcmRate(output_resampler_, pcm, 1, pcm);
+}
+
 void AudioService::SetDecodeSampleRate(int sample_rate, int frame_duration) {
     if (decoder_sample_rate_ == sample_rate && decoder_duration_ms_ == frame_duration) {
         return;
@@ -934,6 +972,7 @@ void AudioService::SetDecodeSampleRate(int sample_rate, int frame_duration) {
     decoder_sample_rate_ = sample_rate;
     decoder_duration_ms_ = frame_duration;
     decoder_frame_size_ = decoder_sample_rate_ / 1000 * frame_duration;
+    output_resampler_frame_samples_ = 0;
 
     if (output_resampler_ != nullptr) {
         esp_ae_rate_cvt_close(output_resampler_);

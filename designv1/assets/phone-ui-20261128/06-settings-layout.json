@@ -1,0 +1,164 @@
+[
+  {
+    "text": "设置",
+    "x": 20,
+    "y": 8,
+    "w": 100,
+    "h": 25,
+    "font_height": 25,
+    "long_mode": 0
+  },
+  {
+    "text": "软件 v2.5.3",
+    "x": 270,
+    "y": 14,
+    "w": 138,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "22:00",
+    "x": 408,
+    "y": 14,
+    "w": 56,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "蓝牙电话网关",
+    "x": 29,
+    "y": 60,
+    "w": 220,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "GW-582ABDD5C5EC",
+    "x": 29,
+    "y": 84,
+    "w": 228,
+    "h": 25,
+    "font_height": 25,
+    "long_mode": 0
+  },
+  {
+    "text": "本机 ↔ 电话网关    正常",
+    "x": 29,
+    "y": 141,
+    "w": 228,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "手机电话蓝牙    正常",
+    "x": 29,
+    "y": 166,
+    "w": 228,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "AI 已配置",
+    "x": 29,
+    "y": 111,
+    "w": 228,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "搜索蓝牙设备",
+    "x": 29,
+    "y": 216,
+    "w": 228,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "SD 卡",
+    "x": 293,
+    "y": 60,
+    "w": 160,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "剩余 1.9 / 120.0 MB",
+    "x": 293,
+    "y": 81,
+    "w": 160,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "空间不足，无法开始录音",
+    "x": 293,
+    "y": 124,
+    "w": 160,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "接听提示词",
+    "x": 293,
+    "y": 172,
+    "w": 160,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "语音编辑暂未开放",
+    "x": 293,
+    "y": 189,
+    "w": 160,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "语音设置规则",
+    "x": 293,
+    "y": 221,
+    "w": 160,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "待机",
+    "x": 75,
+    "y": 286,
+    "w": 44,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "记录",
+    "x": 227,
+    "y": 286,
+    "w": 44,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "设置",
+    "x": 380,
+    "y": 287,
+    "w": 44,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  }
+]

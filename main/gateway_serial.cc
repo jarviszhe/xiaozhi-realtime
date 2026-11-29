@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "gateway_manager.h"
+#include "system_info.h"
 #if CONFIG_PHONE_BRIDGE
 #include "application.h"
 #endif
@@ -63,6 +64,14 @@ void ConsoleTask(void*) {
         if (c == '\r' || c == '\n') {
             if (used && !overflow) {
                 line[used] = 0;
+                if (!std::strcmp(line, "gateway cpudiag")) {
+                    puts("GATEWAY_CPU begin duration_ms=1000");
+                    printf("GATEWAY_CPU end result=%d\n",
+                           int(SystemInfo::PrintTaskCpuUsage(pdMS_TO_TICKS(1000))));
+                    used = 0;
+                    overflow = false;
+                    continue;
+                }
                 if (!std::strcmp(line, "gateway netdiag")) {
                     wifi_ap_record_t ap{};
                     wifi_ps_type_t ps{};
@@ -113,6 +122,11 @@ void ConsoleTask(void*) {
                     continue;
                 }
 #if CONFIG_PHONE_BRIDGE
+                if (Application::GetInstance().HandlePhoneAiDebugCommand(line)) {
+                    used = 0;
+                    overflow = false;
+                    continue;
+                }
                 if (Application::GetInstance().GetAudioService().HandlePhoneDebugCommand(line)) {
                     used = 0;
                     overflow = false;

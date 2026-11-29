@@ -16,6 +16,7 @@
 #include <driver/sdmmc_host.h>
 #include <esp_vfs_fat.h>
 #include <sdmmc_cmd.h>
+#include "call_record_memory.h"
 #endif
 #include "i2c_device.h"
 
@@ -28,8 +29,7 @@
 #include "esp_lcd_axs15231b.h"
 
 #include "custom_lcd_display.h"
-
-#include <esp_lcd_touch_ft5x06.h>
+#include "touch_input.h"
 
 #include <esp_lvgl_port.h>
 #include <lvgl.h>
@@ -171,11 +171,13 @@ private:
     Pmic* pmic_ = nullptr;
     i2c_master_bus_handle_t i2c_bus_;
     esp_io_expander_handle_t io_expander = NULL;
-    LcdDisplay* display_;
+    CustomLcdDisplay* display_;
+    BoardTouchInput touch_;
     PowerSaveTimer* power_save_timer_;
     EspVideo* camera_;
 #if CONFIG_PHONE_RECORDS
     sdmmc_card_t* call_sd_card_ = nullptr;
+    void* call_sd_dma_ = nullptr;
 #endif
 
     void InitializePowerSaveTimer() {
@@ -351,36 +353,8 @@ private:
     }
 
     void InitializeTouch() {
-        esp_lcd_touch_handle_t tp;
-        esp_lcd_touch_config_t tp_cfg = {
-            .x_max = DISPLAY_WIDTH,
-            .y_max = DISPLAY_HEIGHT,
-            .rst_gpio_num = GPIO_NUM_NC,
-            .int_gpio_num = GPIO_NUM_NC,
-            .levels =
-                {
-                    .reset = 0,
-                    .interrupt = 0,
-                },
-            .flags =
-                {
-                    .swap_xy = 1,
-                    .mirror_x = 1,
-                    .mirror_y = 1,
-                },
-        };
-        esp_lcd_panel_io_handle_t tp_io_handle = NULL;
-        esp_lcd_panel_io_i2c_config_t tp_io_config = ESP_LCD_TOUCH_IO_I2C_AXS15231B_CONFIG();
-        tp_io_config.scl_speed_hz = 400 * 1000;
-        ESP_ERROR_CHECK(esp_lcd_new_panel_io_i2c(i2c_bus_, &tp_io_config, &tp_io_handle));
-        ESP_LOGI(TAG, "Initialize touch controller");
-        ESP_ERROR_CHECK(esp_lcd_touch_new_i2c_axs15231b(tp_io_handle, &tp_cfg, &tp));
-        const lvgl_port_touch_cfg_t touch_cfg = {
-            .disp = lv_display_get_default(),
-            .handle = tp,
-        };
-        lvgl_port_add_touch(&touch_cfg);
-        ESP_LOGI(TAG, "Touch panel initialized successfully");
+        touch_.Initialize(i2c_bus_, lv_display_get_default());
+        display_->SetTouchInput(&touch_);
     }
 
 public:
@@ -424,6 +398,21 @@ public:
         error.clear();
         if (call_sd_card_)
             return true;
+        // SDMMC cannot DMA from the ordinary PSRAM stdio buffers. Reserve one
+        // sector before cloud/TLS peaks instead of allocating a bounce buffer
+        // on every write. FatFS serializes this volume's host transactions.
+        constexpr size_t dma_bytes = 512;
+        constexpr unsigned dma_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT;
+        call_sd_dma_ = heap_caps_aligned_alloc(32, dma_bytes, dma_caps);
+        if (!call_sd_dma_) {
+            call_record::AllocationFailure("sdmmc_bounce", dma_bytes, dma_caps);
+            ESP_LOGE(TAG, "SD DMA free=%u min=%u largest=%u",
+                     unsigned(heap_caps_get_free_size(dma_caps)),
+                     unsigned(heap_caps_get_minimum_free_size(dma_caps)),
+                     unsigned(heap_caps_get_largest_free_block(dma_caps)));
+            error = "sd_dma_memory";
+            return false;
+        }
         // Schematic J4: CMD=IO10, CLK=IO11, D0=IO9, D3=EXIO3.
         // Native 1-bit SD leaves D3 high; no GPIO or expander SPI-CS emulation.
         esp_err_t result =
@@ -433,6 +422,8 @@ public:
         sdmmc_host_t host = SDMMC_HOST_DEFAULT();
         host.max_freq_khz = 10000;
         host.command_timeout_ms = 1000;
+        host.dma_aligned_buffer = call_sd_dma_;
+        host.unaligned_multi_block_rw_max_chunk_size = 1;
         sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
         slot.width = 1;
         slot.clk = GPIO_NUM_11;
@@ -447,12 +438,15 @@ public:
         if (result == ESP_OK)
             result = esp_vfs_fat_sdmmc_mount(*path, &host, &slot, &mount, &call_sd_card_);
         if (result != ESP_OK) {
+            heap_caps_free(call_sd_dma_);
+            call_sd_dma_ = nullptr;
             error = std::string("sd_mount_") + esp_err_to_name(result);
             ESP_LOGE(TAG, "SD mount failed: %s (card will not be formatted)",
                      esp_err_to_name(result));
             return false;
         }
         sdmmc_card_print_info(stdout, call_sd_card_);
+        ESP_LOGI(TAG, "SD reserved DMA bounce bytes=%u", unsigned(dma_bytes));
         return true;
 #else
         return Board::MountCallStorage(path, error);
@@ -461,8 +455,14 @@ public:
     void UnmountCallStorage() override {
 #if CONFIG_PHONE_RECORDS
         if (call_sd_card_) {
-            esp_vfs_fat_sdcard_unmount("/sdcard", call_sd_card_);
+            const auto result = esp_vfs_fat_sdcard_unmount("/sdcard", call_sd_card_);
+            if (result != ESP_OK) {
+                ESP_LOGE(TAG, "SD unmount failed: %s", esp_err_to_name(result));
+                return;
+            }
             call_sd_card_ = nullptr;
+            heap_caps_free(call_sd_dma_);
+            call_sd_dma_ = nullptr;
         }
 #endif
     }

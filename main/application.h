@@ -128,6 +128,11 @@ public:
     AecMode GetAecMode() const { return aec_mode_; }
     void PlaySound(const std::string_view& sound);
     AudioService& GetAudioService() { return audio_service_; }
+#if CONFIG_PHONE_BRIDGE
+    bool HandlePhoneAiDebugCommand(const char* line) {
+        return phone_bridge_ && phone_bridge_->HandleAiDebugCommand(line);
+    }
+#endif
     PhoneAiState GetPhoneAiState() const {
 #if CONFIG_PHONE_BRIDGE && CONFIG_ALIYUN_REALTIME
         return phone_ai_state_.load();

@@ -40,6 +40,10 @@ PSRAM 分配失败时，非必要的大块功能应明确失败、降级或减�
 
 ## 本项目已有案例
 
+2026-11-29，通话录音与 Realtime/TLS 并行测试捕获 `sdmmc_cmd: allocate_dma_buf: not enough mem`、`sdmmc_write_blocks failed (0x101)`，继而 `audio_write_failed`。当时 SD 卡还有约 17 MB，不能当成空间不足，也不能用数 MB PSRAM 空闲量排除 DMA 内存不足。本板的普通 stdio 缓冲在 PSRAM，SDMMC 需要内部 DMA 中转；改用 SDK `sdmmc_host_t.dma_aligned_buffer`，挂载时预留并复用一个 512 字节、32 字节对齐的内部 DMA 扇区缓冲，避免每次读写临时申请。FatFS 的卷锁串行化访问；不能把这个共享中转缓冲推广到绕过 FatFS 的并发裸卡调用。挂载失败/成功卸载释放，卸载失败保留；分配失败记录该 DMA capability 的 free/min/largest 及内部/PSRAM 诊断。修复与实机复测证据见 `designv1/sd-circular-storage-20261129.md`。
+
+2026-11-28，新增触摸诊断首次实机测试从 PSRAM 串口任务调用 `LoadAliyunRealtimeConfig()`，在 `nvs_get_u8 → esp_partition_read` 路径触发 `esp_task_stack_is_sane_cache_disabled()` 断言。**NVS/Flash 读取同样可能进入关闭缓存的路径，不能只防范写入。** 诊断配置改为在内部栈初始化阶段读取并缓存该次启动的调试开关；串口和 LVGL 输入回调不访问 NVS。失败镜像、栈回溯和重测分别保留，不把主机测试或编译通过当作任务栈实机安全的证明。
+
 2026-11-27，设置页实机测试发现本板 LCD 的 SPI 命令会使用调用者栈上的参数。把 LVGL 栈外置后，SPI 驱动为这些参数申请内部 DMA 临时缓冲，在正常模型／音频启动期间分配失败；旧刷新回调又无期限等待未发出的 DMA 完成信号，导致显示锁无法释放。因此此板驱动调用栈保留内部 10240 字节，串口 UI 任务栈 12288 字节和 RGB565 截图 307200 字节显式使用 PSRAM，字库存放固件只读区。刷新提交检查错误、完成等待有上限。组件允许外部栈不代表下游硬件驱动无额外约束，迁移必须测试正常启动和页面绘制；不能只看任务创建成功。
 
 2026-11-25，S3 总空闲约 5 MB，但 mDNS 申请 4096 字节内部任务栈失败；重试又导致重复注册刷屏。Waveshare ESP32-S3 Touch LCD 3.5B 使用组件支持的 `CONFIG_MDNS_TASK_CREATE_FROM_SPIRAM=y` 和 `CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y` 后，通过重复软件复位与保留绑定恢复配网回归。它说明应按内存能力和连续块诊断，不代表可以把所有任务栈外置，也不代表整体内存余量已充分。

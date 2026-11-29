@@ -1,0 +1,8 @@
+{
+  "firmware_sha256": "b29c0f2b4d4124246ed38b8eea60c57239aab521c753d52b2911bab63586619a",
+  "source": "artifacts/ui-redesign-acceptance-04",
+  "screenshots": 21,
+  "physical_finger": "NOT_RUN",
+  "hardware_confirmation": "LAYOUT_PREVIEW_ONLY",
+  "rules": "NOT_IMPLEMENTED"
+}

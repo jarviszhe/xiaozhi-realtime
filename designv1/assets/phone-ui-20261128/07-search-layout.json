@@ -1,0 +1,92 @@
+[
+  {
+    "text": "蓝牙搜索与连接",
+    "x": 42,
+    "y": 30,
+    "w": 352,
+    "h": 25,
+    "font_height": 25,
+    "long_mode": 0
+  },
+  {
+    "text": "",
+    "x": 402,
+    "y": 31,
+    "w": 44,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "当前网关已连接 · 未发现其他附近设备",
+    "x": 42,
+    "y": 60,
+    "w": 400,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "电话网关-C5EC",
+    "x": 55,
+    "y": 93,
+    "w": 286,
+    "h": 25,
+    "font_height": 25,
+    "long_mode": 0
+  },
+  {
+    "text": "GW-582ABDD5C5EC · 已认证连接",
+    "x": 55,
+    "y": 121,
+    "w": 286,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "已连接",
+    "x": 353,
+    "y": 106,
+    "w": 78,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "首次连接需短按 Key1 / BOOT 确认",
+    "x": 42,
+    "y": 228,
+    "w": 400,
+    "h": 20,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "取消",
+    "x": 42,
+    "y": 263,
+    "w": 104,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "重新搜索",
+    "x": 84,
+    "y": 263,
+    "w": 284,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  },
+  {
+    "text": "重新配网",
+    "x": 306,
+    "y": 263,
+    "w": 136,
+    "h": 19,
+    "font_height": 19,
+    "long_mode": 0
+  }
+]

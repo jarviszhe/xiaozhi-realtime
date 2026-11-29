@@ -3,6 +3,7 @@
 
 #include <esp_heap_caps.h>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include <cJSON.h>
 #include <mbedtls/base64.h>
 
@@ -285,6 +286,7 @@ void AliyunProtocol::SendWakeWordDetected(const std::string&) {}
 void AliyunProtocol::SendMcpMessage(const std::string&) {}
 
 void AliyunProtocol::HandleEvent(const char* data, size_t size, uint32_t generation) {
+    const int64_t received_us = esp_timer_get_time();
     cJSON* root = cJSON_ParseWithLength(data, size);
     if (!root)
         return;
@@ -293,12 +295,17 @@ void AliyunProtocol::HandleEvent(const char* data, size_t size, uint32_t generat
         cJSON_Delete(root);
         return;
     }
+    const bool audio_delta = strcmp(type, "response.audio.delta") == 0;
+    const int64_t parsed_us = esp_timer_get_time();
     DebugTrace::Instance().WebSocketRx(data, size);
+    const int64_t traced_us = esp_timer_get_time();
     if (strstr(type, ".delta") == nullptr)
         ESP_LOGI(kTag, "Cloud event type=%s bytes=%u", type, (unsigned)size);
     else
         ESP_LOGD(kTag, "Cloud event type=%s bytes=%u", type, (unsigned)size);
     std::lock_guard<std::mutex> lock(response_mutex_);
+    const int64_t locked_us = esp_timer_get_time();
+    int64_t decoded_us = locked_us, pcm_traced_us = locked_us;
     if (generation != connection_generation_.load()) {
         cJSON_Delete(root);
         return;
@@ -348,7 +355,9 @@ void AliyunProtocol::HandleEvent(const char* data, size_t size, uint32_t generat
                                            length) == 0) &&
                     count % 2 == 0) {
                     pcm.resize(count);
+                    decoded_us = esp_timer_get_time();
                     DebugTrace::Instance().Pcm(false, pcm.data(), count, 24000);
+                    pcm_traced_us = esp_timer_get_time();
                     // Preserve normal cloud deltas (typically 320 ms) as one
                     // packet. Splitting them into 100 ms pieces exhausted the
                     // packet-count queue during long, faster-than-playback replies.
@@ -403,4 +412,14 @@ void AliyunProtocol::HandleEvent(const char* data, size_t size, uint32_t generat
         SetError(code ? code : "Aliyun realtime error");
     }
     cJSON_Delete(root);
+    const int64_t finished_us = esp_timer_get_time();
+    if (audio_delta && finished_us - received_us >= 20000) {
+        ESP_LOGW(kTag,
+                 "AUDIO_RX_SLOW bytes=%u total_us=%lld json_us=%lld trace_us=%lld "
+                 "lock_us=%lld decode_us=%lld pcm_trace_us=%lld route_us=%lld",
+                 unsigned(size), (long long)(finished_us - received_us),
+                 (long long)(parsed_us - received_us), (long long)(traced_us - parsed_us),
+                 (long long)(locked_us - traced_us), (long long)(decoded_us - locked_us),
+                 (long long)(pcm_traced_us - decoded_us), (long long)(finished_us - pcm_traced_us));
+    }
 }

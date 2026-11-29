@@ -1,0 +1,3910 @@
+{
+  "scope": "real S3 UI + injected LVGL input + Android local Telecom",
+  "physical_finger": "NOT_RUN",
+  "checks": [
+    {
+      "name": "no_existing_call",
+      "passed": true,
+      "phone": {
+        "fresh": true,
+        "age_ms": 241,
+        "call_id": 32,
+        "revision": 285,
+        "phase": 4,
+        "call_setup": 0,
+        "call_active": 0,
+        "caller": "5550101",
+        "caller_truncated": false,
+        "flags": 1,
+        "remaining_ms": 0,
+        "started_ms": 20803372,
+        "ended_ms": 20839437,
+        "duration_ms": 36065,
+        "at_result": 0,
+        "command": 0,
+        "last_command": 6,
+        "request": 10,
+        "result": 0
+      }
+    },
+    {
+      "name": "page_0",
+      "passed": true,
+      "status": {
+        "page": "0",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "48"
+      }
+    },
+    {
+      "name": "control_2_0_bounds",
+      "passed": true,
+      "x": 170,
+      "y": 279,
+      "width": 140,
+      "height": 35
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "scroll_list_has_records",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 6,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 0,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 6,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 0,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 0,
+      "id": "00000014-ab25a310"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 1,
+      "id": "00000013-2f265588"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 2,
+      "id": "00000012-1c2000af"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "swipe_does_not_open_record",
+      "passed": true,
+      "gesture": [
+        260,
+        180,
+        260,
+        155,
+        200
+      ]
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 6,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 83,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 0,
+      "id": "00000014-ab25a310"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 1,
+      "id": "00000013-2f265588"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 2,
+      "id": "00000012-1c2000af"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "swipe_does_not_open_record",
+      "passed": true,
+      "gesture": [
+        260,
+        225,
+        260,
+        75,
+        200
+      ]
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 6,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 305,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 0,
+      "id": "00000014-ab25a310"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 1,
+      "id": "00000013-2f265588"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 2,
+      "id": "00000012-1c2000af"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "swipe_does_not_open_record",
+      "passed": true,
+      "gesture": [
+        260,
+        225,
+        300,
+        75,
+        1600
+      ]
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 437,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 0,
+      "id": "00000014-ab25a310"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 1,
+      "id": "00000013-2f265588"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 2,
+      "id": "00000012-1c2000af"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "swipe_does_not_open_record",
+      "passed": true,
+      "gesture": [
+        260,
+        80,
+        230,
+        225,
+        800
+      ]
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 3,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": -20,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 2,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 4,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "00000006-2a5da36e",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 7,
+            "id": "00000005-db6e166e",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000004-28a37379",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 9,
+      "id": "00000006-2a5da36e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 10,
+      "id": "00000005-db6e166e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 11,
+      "id": "00000004-28a37379"
+    },
+    {
+      "name": "record_list_native_scroll",
+      "passed": true,
+      "records": {
+        "base": 3,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": -20,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 2,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 4,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "00000006-2a5da36e",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 7,
+            "id": "00000005-db6e166e",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000004-28a37379",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 3,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": -26,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 2,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 4,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "00000006-2a5da36e",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 7,
+            "id": "00000005-db6e166e",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000004-28a37379",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 9,
+      "id": "00000006-2a5da36e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 10,
+      "id": "00000005-db6e166e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 11,
+      "id": "00000004-28a37379"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "load_more_stays_in_list",
+      "passed": true
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 499,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 0,
+      "id": "00000014-ab25a310"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 1,
+      "id": "00000013-2f265588"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 2,
+      "id": "00000012-1c2000af"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "load_more_stays_in_list",
+      "passed": true
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 6,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 212,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 1,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 2,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000006-2a5da36e",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000005-db6e166e",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "00000004-28a37379",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "00000003-e3c2bda1",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000002-c7a62920",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000001-26ac1623",
+            "audio_available": true,
+            "summary": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 9,
+      "id": "00000006-2a5da36e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 10,
+      "id": "00000005-db6e166e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 11,
+      "id": "00000004-28a37379"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 12,
+      "id": "00000003-e3c2bda1"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 13,
+      "id": "00000002-c7a62920"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 14,
+      "id": "00000001-26ac1623"
+    },
+    {
+      "name": "scroll_reaches_all_records",
+      "passed": true,
+      "seen": {
+        "0": "00000014-ab25a310",
+        "1": "00000013-2f265588",
+        "2": "00000012-1c2000af",
+        "3": "00000011-a68cfbdc",
+        "4": "00000010-33d7288f",
+        "5": "0000000f-40c23ac8",
+        "6": "0000000a-ebab3fd0",
+        "7": "00000009-053a365d",
+        "8": "00000007-6237bb65",
+        "9": "00000006-2a5da36e",
+        "10": "00000005-db6e166e",
+        "11": "00000004-28a37379",
+        "12": "00000003-e3c2bda1",
+        "13": "00000002-c7a62920",
+        "14": "00000001-26ac1623"
+      },
+      "total": 15
+    },
+    {
+      "name": "04-records-scrolled_snapshot",
+      "passed": true,
+      "labels": 20
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 6,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 212,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 1,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 2,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000006-2a5da36e",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000005-db6e166e",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "00000004-28a37379",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "00000003-e3c2bda1",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000002-c7a62920",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000001-26ac1623",
+            "audio_available": true,
+            "summary": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 9,
+      "id": "00000006-2a5da36e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 10,
+      "id": "00000005-db6e166e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 11,
+      "id": "00000004-28a37379"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 12,
+      "id": "00000003-e3c2bda1"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 13,
+      "id": "00000002-c7a62920"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 14,
+      "id": "00000001-26ac1623"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "reverse_swipe_stays_in_list",
+      "passed": true
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 6,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": -5,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 1,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 2,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000006-2a5da36e",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000005-db6e166e",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "00000004-28a37379",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "00000003-e3c2bda1",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000002-c7a62920",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000001-26ac1623",
+            "audio_available": true,
+            "summary": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 9,
+      "id": "00000006-2a5da36e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 10,
+      "id": "00000005-db6e166e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 11,
+      "id": "00000004-28a37379"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 12,
+      "id": "00000003-e3c2bda1"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 13,
+      "id": "00000002-c7a62920"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 14,
+      "id": "00000001-26ac1623"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "reverse_swipe_stays_in_list",
+      "passed": true
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 3,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 31,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 2,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 4,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "00000006-2a5da36e",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 7,
+            "id": "00000005-db6e166e",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000004-28a37379",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 9,
+      "id": "00000006-2a5da36e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 10,
+      "id": "00000005-db6e166e"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 11,
+      "id": "00000004-28a37379"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "reverse_swipe_stays_in_list",
+      "passed": true
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 162,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 0,
+      "id": "00000014-ab25a310"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 1,
+      "id": "00000013-2f265588"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 2,
+      "id": "00000012-1c2000af"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "49"
+      }
+    },
+    {
+      "name": "reverse_swipe_stays_in_list",
+      "passed": true
+    },
+    {
+      "name": "record_cache_unique",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 0,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 0,
+      "id": "00000014-ab25a310"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 1,
+      "id": "00000013-2f265588"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 2,
+      "id": "00000012-1c2000af"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 3,
+      "id": "00000011-a68cfbdc"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 4,
+      "id": "00000010-33d7288f"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 5,
+      "id": "0000000f-40c23ac8"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 6,
+      "id": "0000000a-ebab3fd0"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 7,
+      "id": "00000009-053a365d"
+    },
+    {
+      "name": "record_cache_order",
+      "passed": true,
+      "absolute": 8,
+      "id": "00000007-6237bb65"
+    },
+    {
+      "name": "reverse_scroll_returns_top",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 0,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "04-records_snapshot",
+      "passed": true,
+      "labels": 21
+    },
+    {
+      "name": "record_navigation_fixed",
+      "passed": true,
+      "controls": [
+        {
+          "action": "16",
+          "index": "0",
+          "x": "17",
+          "y": "45",
+          "width": "448",
+          "height": "65",
+          "enabled": "1"
+        },
+        {
+          "action": "16",
+          "index": "1",
+          "x": "17",
+          "y": "117",
+          "width": "448",
+          "height": "65",
+          "enabled": "1"
+        },
+        {
+          "action": "16",
+          "index": "2",
+          "x": "17",
+          "y": "189",
+          "width": "448",
+          "height": "65",
+          "enabled": "1"
+        },
+        {
+          "action": "18",
+          "index": "0",
+          "x": "387",
+          "y": "1",
+          "width": "40",
+          "height": "36",
+          "enabled": "0"
+        },
+        {
+          "action": "19",
+          "index": "0",
+          "x": "431",
+          "y": "1",
+          "width": "40",
+          "height": "36",
+          "enabled": "1"
+        },
+        {
+          "action": "1",
+          "index": "0",
+          "x": "19",
+          "y": "280",
+          "width": "140",
+          "height": "35",
+          "enabled": "1"
+        },
+        {
+          "action": "2",
+          "index": "0",
+          "x": "171",
+          "y": "280",
+          "width": "140",
+          "height": "35",
+          "enabled": "1"
+        },
+        {
+          "action": "0",
+          "index": "0",
+          "x": "323",
+          "y": "280",
+          "width": "140",
+          "height": "35",
+          "enabled": "1"
+        }
+      ]
+    },
+    {
+      "name": "scrolled_record_has_tappable_row",
+      "passed": true,
+      "records": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 205,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "control_16_3_bounds",
+      "passed": true,
+      "x": 17,
+      "y": 56,
+      "width": 448,
+      "height": 65
+    },
+    {
+      "name": "page_8",
+      "passed": true,
+      "status": {
+        "page": "8",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "50"
+      }
+    },
+    {
+      "name": "scrolled_tap_correct_id",
+      "passed": true,
+      "selected": "00000011-a68cfbdc"
+    },
+    {
+      "name": "control_20_0_bounds",
+      "passed": true,
+      "x": 9,
+      "y": 1,
+      "width": 144,
+      "height": 36
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "51"
+      }
+    },
+    {
+      "name": "detail_back_keeps_list_position",
+      "passed": true,
+      "before": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 205,
+        "detail_id": "00000010-33d7288f",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      },
+      "after": {
+        "base": 0,
+        "count": 9,
+        "total": 15,
+        "loading": false,
+        "scroll_y": 205,
+        "detail_id": "00000011-a68cfbdc",
+        "rows": [
+          {
+            "index": 0,
+            "id": "00000014-ab25a310",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 1,
+            "id": "00000013-2f265588",
+            "audio_available": true,
+            "summary": false
+          },
+          {
+            "index": 2,
+            "id": "00000012-1c2000af",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 3,
+            "id": "00000011-a68cfbdc",
+            "audio_available": false,
+            "summary": false
+          },
+          {
+            "index": 4,
+            "id": "00000010-33d7288f",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 5,
+            "id": "0000000f-40c23ac8",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 6,
+            "id": "0000000a-ebab3fd0",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 7,
+            "id": "00000009-053a365d",
+            "audio_available": true,
+            "summary": true
+          },
+          {
+            "index": 8,
+            "id": "00000007-6237bb65",
+            "audio_available": true,
+            "summary": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "list_top_before_paging",
+      "passed": true
+    },
+    {
+      "name": "control_19_0_bounds",
+      "passed": true,
+      "x": 431,
+      "y": 1,
+      "width": 40,
+      "height": 36
+    },
+    {
+      "name": "record_next",
+      "passed": true
+    },
+    {
+      "name": "control_18_0_bounds",
+      "passed": true,
+      "x": 387,
+      "y": 1,
+      "width": 40,
+      "height": 36
+    },
+    {
+      "name": "record_previous",
+      "passed": true
+    },
+    {
+      "name": "existing_playable_record",
+      "passed": true
+    },
+    {
+      "name": "control_16_2_bounds",
+      "passed": true,
+      "x": 17,
+      "y": 189,
+      "width": 448,
+      "height": 65
+    },
+    {
+      "name": "page_8",
+      "passed": true,
+      "status": {
+        "page": "8",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "54"
+      }
+    },
+    {
+      "name": "tap_opens_correct_record",
+      "passed": true,
+      "selected": "00000012-1c2000af",
+      "actual": "00000012-1c2000af"
+    },
+    {
+      "name": "05-detail_snapshot",
+      "passed": true,
+      "labels": 16
+    },
+    {
+      "name": "detail_entry_at_top",
+      "passed": true,
+      "header": {
+        "text": "00:05 来电人",
+        "x": 186,
+        "y": 56,
+        "w": 262,
+        "h": 19,
+        "font_height": 19,
+        "long_mode": 0
+      }
+    },
+    {
+      "name": "control_23_0_bounds",
+      "passed": true,
+      "x": 15,
+      "y": 269,
+      "width": 136,
+      "height": 44
+    },
+    {
+      "name": "playback_advances",
+      "passed": true,
+      "records": {
+        "mounted": true,
+        "total": 15,
+        "free_bytes": 2002944,
+        "total_bytes": 125829120,
+        "error": "",
+        "save": "failed",
+        "playback": 1,
+        "position_ms": 2080,
+        "playback_duration_ms": 51920,
+        "loading": false,
+        "offset": 3,
+        "transcript_offset": 0,
+        "transcript_next": 3,
+        "transcript_previous": 0,
+        "transcript_more": false,
+        "detail": {
+          "schema": 1,
+          "id": "00000012-1c2000af",
+          "call_id": 4,
+          "caller_first_media_ms": 555,
+          "caller_captured_samples": 818240,
+          "caller_gap_samples": 0,
+          "caller_gap_events": 0,
+          "caller_max_gap_samples": 0,
+          "assistant_first_media_ms": 545,
+          "assistant_captured_samples": 810560,
+          "assistant_gap_samples": 11520,
+          "assistant_gap_events": 6,
+          "assistant_max_gap_samples": 1920,
+          "gap_details_available": true,
+          "caller": "5550101",
+          "save": "incomplete",
+          "error": "audio_gaps",
+          "started_at": 1795856617,
+          "ended_at": 1795856668,
+          "duration_ms": 51810,
+          "answer_mode": "ai",
+          "taken_over": false,
+          "takeover_ms": 0,
+          "audio_available": true,
+          "dropped_frames": 0,
+          "gap_samples": 11520,
+          "text_drops": 0,
+          "queue_peak": 442,
+          "max_write_ms": 520,
+          "max_sync_ms": 432,
+          "max_drain_gap_ms": 13260,
+          "summary": "我是困阿尼，一个能处理文本、图像、音频和视频的多模态AI助手。",
+          "summary_state": "complete",
+          "transcription_state": "complete_with_audio_gaps"
+        },
+        "records": [
+          {
+            "schema": 1,
+            "id": "00000011-a68cfbdc",
+            "call_id": 3,
+            "caller_first_media_ms": 472,
+            "caller_captured_samples": 4860480,
+            "caller_gap_samples": 11200,
+            "caller_gap_events": 28,
+            "caller_max_gap_samples": 960,
+            "assistant_first_media_ms": 482,
+            "assistant_captured_samples": 4816000,
+            "assistant_gap_samples": 65280,
+            "assistant_gap_events": 33,
+            "assistant_max_gap_samples": 3200,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "failed",
+            "error": "storage_full",
+            "started_at": 1795856119,
+            "ended_at": 1795856425,
+            "duration_ms": 306075,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": false,
+            "dropped_frames": 0,
+            "gap_samples": 76480,
+            "text_drops": 0,
+            "queue_peak": 249,
+            "max_write_ms": 171,
+            "max_sync_ms": 574,
+            "max_drain_gap_ms": 6625,
+            "summary": "",
+            "summary_state": "pending",
+            "transcription_state": "partial_live"
+          },
+          {
+            "schema": 1,
+            "id": "00000010-33d7288f",
+            "call_id": 2,
+            "caller_first_media_ms": 620,
+            "caller_captured_samples": 1065920,
+            "caller_gap_samples": 960,
+            "caller_gap_events": 3,
+            "caller_max_gap_samples": 320,
+            "assistant_first_media_ms": 632,
+            "assistant_captured_samples": 1068800,
+            "assistant_gap_samples": 4160,
+            "assistant_gap_events": 2,
+            "assistant_max_gap_samples": 2240,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795855980,
+            "ended_at": 1795856047,
+            "duration_ms": 67582,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 5120,
+            "text_drops": 0,
+            "queue_peak": 298,
+            "max_write_ms": 702,
+            "max_sync_ms": 723,
+            "max_drain_gap_ms": 8132,
+            "summary": "请算一下12加23等于多少？",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          },
+          {
+            "schema": 1,
+            "id": "0000000f-40c23ac8",
+            "call_id": 1,
+            "caller_first_media_ms": 453,
+            "caller_captured_samples": 4831680,
+            "assistant_first_media_ms": 463,
+            "assistant_captured_samples": 4795840,
+            "gap_details_available": false,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795854166,
+            "ended_at": 1795854470,
+            "duration_ms": 304736,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 104640,
+            "text_drops": 0,
+            "queue_peak": 50,
+            "max_write_ms": 251,
+            "max_sync_ms": 354,
+            "max_drain_gap_ms": 1336,
+            "summary": "来电者多次要求计算“12加23”并重复询问AI的自我介绍，AI每次均回答“12加23等于35”，并先后以“困奥尼”和“通义千问”为名、以略有差异的表述介绍自身为能处理文本、图像、音频、视频或多模态信息、可聊天与解题的AI助手。",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "slider_pointer_seek",
+      "passed": true,
+      "records": {
+        "mounted": true,
+        "total": 15,
+        "free_bytes": 2002944,
+        "total_bytes": 125829120,
+        "error": "",
+        "save": "failed",
+        "playback": 1,
+        "position_ms": 33745,
+        "playback_duration_ms": 51920,
+        "loading": false,
+        "offset": 3,
+        "transcript_offset": 0,
+        "transcript_next": 3,
+        "transcript_previous": 0,
+        "transcript_more": false,
+        "detail": {
+          "schema": 1,
+          "id": "00000012-1c2000af",
+          "call_id": 4,
+          "caller_first_media_ms": 555,
+          "caller_captured_samples": 818240,
+          "caller_gap_samples": 0,
+          "caller_gap_events": 0,
+          "caller_max_gap_samples": 0,
+          "assistant_first_media_ms": 545,
+          "assistant_captured_samples": 810560,
+          "assistant_gap_samples": 11520,
+          "assistant_gap_events": 6,
+          "assistant_max_gap_samples": 1920,
+          "gap_details_available": true,
+          "caller": "5550101",
+          "save": "incomplete",
+          "error": "audio_gaps",
+          "started_at": 1795856617,
+          "ended_at": 1795856668,
+          "duration_ms": 51810,
+          "answer_mode": "ai",
+          "taken_over": false,
+          "takeover_ms": 0,
+          "audio_available": true,
+          "dropped_frames": 0,
+          "gap_samples": 11520,
+          "text_drops": 0,
+          "queue_peak": 442,
+          "max_write_ms": 520,
+          "max_sync_ms": 432,
+          "max_drain_gap_ms": 13260,
+          "summary": "我是困阿尼，一个能处理文本、图像、音频和视频的多模态AI助手。",
+          "summary_state": "complete",
+          "transcription_state": "complete_with_audio_gaps"
+        },
+        "records": [
+          {
+            "schema": 1,
+            "id": "00000011-a68cfbdc",
+            "call_id": 3,
+            "caller_first_media_ms": 472,
+            "caller_captured_samples": 4860480,
+            "caller_gap_samples": 11200,
+            "caller_gap_events": 28,
+            "caller_max_gap_samples": 960,
+            "assistant_first_media_ms": 482,
+            "assistant_captured_samples": 4816000,
+            "assistant_gap_samples": 65280,
+            "assistant_gap_events": 33,
+            "assistant_max_gap_samples": 3200,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "failed",
+            "error": "storage_full",
+            "started_at": 1795856119,
+            "ended_at": 1795856425,
+            "duration_ms": 306075,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": false,
+            "dropped_frames": 0,
+            "gap_samples": 76480,
+            "text_drops": 0,
+            "queue_peak": 249,
+            "max_write_ms": 171,
+            "max_sync_ms": 574,
+            "max_drain_gap_ms": 6625,
+            "summary": "",
+            "summary_state": "pending",
+            "transcription_state": "partial_live"
+          },
+          {
+            "schema": 1,
+            "id": "00000010-33d7288f",
+            "call_id": 2,
+            "caller_first_media_ms": 620,
+            "caller_captured_samples": 1065920,
+            "caller_gap_samples": 960,
+            "caller_gap_events": 3,
+            "caller_max_gap_samples": 320,
+            "assistant_first_media_ms": 632,
+            "assistant_captured_samples": 1068800,
+            "assistant_gap_samples": 4160,
+            "assistant_gap_events": 2,
+            "assistant_max_gap_samples": 2240,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795855980,
+            "ended_at": 1795856047,
+            "duration_ms": 67582,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 5120,
+            "text_drops": 0,
+            "queue_peak": 298,
+            "max_write_ms": 702,
+            "max_sync_ms": 723,
+            "max_drain_gap_ms": 8132,
+            "summary": "请算一下12加23等于多少？",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          },
+          {
+            "schema": 1,
+            "id": "0000000f-40c23ac8",
+            "call_id": 1,
+            "caller_first_media_ms": 453,
+            "caller_captured_samples": 4831680,
+            "assistant_first_media_ms": 463,
+            "assistant_captured_samples": 4795840,
+            "gap_details_available": false,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795854166,
+            "ended_at": 1795854470,
+            "duration_ms": 304736,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 104640,
+            "text_drops": 0,
+            "queue_peak": 50,
+            "max_write_ms": 251,
+            "max_sync_ms": 354,
+            "max_drain_gap_ms": 1336,
+            "summary": "来电者多次要求计算“12加23”并重复询问AI的自我介绍，AI每次均回答“12加23等于35”，并先后以“困奥尼”和“通义千问”为名、以略有差异的表述介绍自身为能处理文本、图像、音频、视频或多模态信息、可聊天与解题的AI助手。",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "control_23_0_bounds",
+      "passed": true,
+      "x": 15,
+      "y": 269,
+      "width": 136,
+      "height": 44
+    },
+    {
+      "name": "playback_pauses",
+      "passed": true,
+      "records": {
+        "mounted": true,
+        "total": 15,
+        "free_bytes": 2002944,
+        "total_bytes": 125829120,
+        "error": "",
+        "save": "failed",
+        "playback": 2,
+        "position_ms": 34525,
+        "playback_duration_ms": 51920,
+        "loading": false,
+        "offset": 3,
+        "transcript_offset": 0,
+        "transcript_next": 3,
+        "transcript_previous": 0,
+        "transcript_more": false,
+        "detail": {
+          "schema": 1,
+          "id": "00000012-1c2000af",
+          "call_id": 4,
+          "caller_first_media_ms": 555,
+          "caller_captured_samples": 818240,
+          "caller_gap_samples": 0,
+          "caller_gap_events": 0,
+          "caller_max_gap_samples": 0,
+          "assistant_first_media_ms": 545,
+          "assistant_captured_samples": 810560,
+          "assistant_gap_samples": 11520,
+          "assistant_gap_events": 6,
+          "assistant_max_gap_samples": 1920,
+          "gap_details_available": true,
+          "caller": "5550101",
+          "save": "incomplete",
+          "error": "audio_gaps",
+          "started_at": 1795856617,
+          "ended_at": 1795856668,
+          "duration_ms": 51810,
+          "answer_mode": "ai",
+          "taken_over": false,
+          "takeover_ms": 0,
+          "audio_available": true,
+          "dropped_frames": 0,
+          "gap_samples": 11520,
+          "text_drops": 0,
+          "queue_peak": 442,
+          "max_write_ms": 520,
+          "max_sync_ms": 432,
+          "max_drain_gap_ms": 13260,
+          "summary": "我是困阿尼，一个能处理文本、图像、音频和视频的多模态AI助手。",
+          "summary_state": "complete",
+          "transcription_state": "complete_with_audio_gaps"
+        },
+        "records": [
+          {
+            "schema": 1,
+            "id": "00000011-a68cfbdc",
+            "call_id": 3,
+            "caller_first_media_ms": 472,
+            "caller_captured_samples": 4860480,
+            "caller_gap_samples": 11200,
+            "caller_gap_events": 28,
+            "caller_max_gap_samples": 960,
+            "assistant_first_media_ms": 482,
+            "assistant_captured_samples": 4816000,
+            "assistant_gap_samples": 65280,
+            "assistant_gap_events": 33,
+            "assistant_max_gap_samples": 3200,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "failed",
+            "error": "storage_full",
+            "started_at": 1795856119,
+            "ended_at": 1795856425,
+            "duration_ms": 306075,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": false,
+            "dropped_frames": 0,
+            "gap_samples": 76480,
+            "text_drops": 0,
+            "queue_peak": 249,
+            "max_write_ms": 171,
+            "max_sync_ms": 574,
+            "max_drain_gap_ms": 6625,
+            "summary": "",
+            "summary_state": "pending",
+            "transcription_state": "partial_live"
+          },
+          {
+            "schema": 1,
+            "id": "00000010-33d7288f",
+            "call_id": 2,
+            "caller_first_media_ms": 620,
+            "caller_captured_samples": 1065920,
+            "caller_gap_samples": 960,
+            "caller_gap_events": 3,
+            "caller_max_gap_samples": 320,
+            "assistant_first_media_ms": 632,
+            "assistant_captured_samples": 1068800,
+            "assistant_gap_samples": 4160,
+            "assistant_gap_events": 2,
+            "assistant_max_gap_samples": 2240,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795855980,
+            "ended_at": 1795856047,
+            "duration_ms": 67582,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 5120,
+            "text_drops": 0,
+            "queue_peak": 298,
+            "max_write_ms": 702,
+            "max_sync_ms": 723,
+            "max_drain_gap_ms": 8132,
+            "summary": "请算一下12加23等于多少？",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          },
+          {
+            "schema": 1,
+            "id": "0000000f-40c23ac8",
+            "call_id": 1,
+            "caller_first_media_ms": 453,
+            "caller_captured_samples": 4831680,
+            "assistant_first_media_ms": 463,
+            "assistant_captured_samples": 4795840,
+            "gap_details_available": false,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795854166,
+            "ended_at": 1795854470,
+            "duration_ms": 304736,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 104640,
+            "text_drops": 0,
+            "queue_peak": 50,
+            "max_write_ms": 251,
+            "max_sync_ms": 354,
+            "max_drain_gap_ms": 1336,
+            "summary": "来电者多次要求计算“12加23”并重复询问AI的自我介绍，AI每次均回答“12加23等于35”，并先后以“困奥尼”和“通义千问”为名、以略有差异的表述介绍自身为能处理文本、图像、音频、视频或多模态信息、可聊天与解题的AI助手。",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "slider_reverse_seek",
+      "passed": true,
+      "records": {
+        "mounted": true,
+        "total": 15,
+        "free_bytes": 2002944,
+        "total_bytes": 125829120,
+        "error": "",
+        "save": "failed",
+        "playback": 2,
+        "position_ms": 2024,
+        "playback_duration_ms": 51920,
+        "loading": false,
+        "offset": 3,
+        "transcript_offset": 0,
+        "transcript_next": 3,
+        "transcript_previous": 0,
+        "transcript_more": false,
+        "detail": {
+          "schema": 1,
+          "id": "00000012-1c2000af",
+          "call_id": 4,
+          "caller_first_media_ms": 555,
+          "caller_captured_samples": 818240,
+          "caller_gap_samples": 0,
+          "caller_gap_events": 0,
+          "caller_max_gap_samples": 0,
+          "assistant_first_media_ms": 545,
+          "assistant_captured_samples": 810560,
+          "assistant_gap_samples": 11520,
+          "assistant_gap_events": 6,
+          "assistant_max_gap_samples": 1920,
+          "gap_details_available": true,
+          "caller": "5550101",
+          "save": "incomplete",
+          "error": "audio_gaps",
+          "started_at": 1795856617,
+          "ended_at": 1795856668,
+          "duration_ms": 51810,
+          "answer_mode": "ai",
+          "taken_over": false,
+          "takeover_ms": 0,
+          "audio_available": true,
+          "dropped_frames": 0,
+          "gap_samples": 11520,
+          "text_drops": 0,
+          "queue_peak": 442,
+          "max_write_ms": 520,
+          "max_sync_ms": 432,
+          "max_drain_gap_ms": 13260,
+          "summary": "我是困阿尼，一个能处理文本、图像、音频和视频的多模态AI助手。",
+          "summary_state": "complete",
+          "transcription_state": "complete_with_audio_gaps"
+        },
+        "records": [
+          {
+            "schema": 1,
+            "id": "00000011-a68cfbdc",
+            "call_id": 3,
+            "caller_first_media_ms": 472,
+            "caller_captured_samples": 4860480,
+            "caller_gap_samples": 11200,
+            "caller_gap_events": 28,
+            "caller_max_gap_samples": 960,
+            "assistant_first_media_ms": 482,
+            "assistant_captured_samples": 4816000,
+            "assistant_gap_samples": 65280,
+            "assistant_gap_events": 33,
+            "assistant_max_gap_samples": 3200,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "failed",
+            "error": "storage_full",
+            "started_at": 1795856119,
+            "ended_at": 1795856425,
+            "duration_ms": 306075,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": false,
+            "dropped_frames": 0,
+            "gap_samples": 76480,
+            "text_drops": 0,
+            "queue_peak": 249,
+            "max_write_ms": 171,
+            "max_sync_ms": 574,
+            "max_drain_gap_ms": 6625,
+            "summary": "",
+            "summary_state": "pending",
+            "transcription_state": "partial_live"
+          },
+          {
+            "schema": 1,
+            "id": "00000010-33d7288f",
+            "call_id": 2,
+            "caller_first_media_ms": 620,
+            "caller_captured_samples": 1065920,
+            "caller_gap_samples": 960,
+            "caller_gap_events": 3,
+            "caller_max_gap_samples": 320,
+            "assistant_first_media_ms": 632,
+            "assistant_captured_samples": 1068800,
+            "assistant_gap_samples": 4160,
+            "assistant_gap_events": 2,
+            "assistant_max_gap_samples": 2240,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795855980,
+            "ended_at": 1795856047,
+            "duration_ms": 67582,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 5120,
+            "text_drops": 0,
+            "queue_peak": 298,
+            "max_write_ms": 702,
+            "max_sync_ms": 723,
+            "max_drain_gap_ms": 8132,
+            "summary": "请算一下12加23等于多少？",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          },
+          {
+            "schema": 1,
+            "id": "0000000f-40c23ac8",
+            "call_id": 1,
+            "caller_first_media_ms": 453,
+            "caller_captured_samples": 4831680,
+            "assistant_first_media_ms": 463,
+            "assistant_captured_samples": 4795840,
+            "gap_details_available": false,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795854166,
+            "ended_at": 1795854470,
+            "duration_ms": 304736,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 104640,
+            "text_drops": 0,
+            "queue_peak": 50,
+            "max_write_ms": 251,
+            "max_sync_ms": 354,
+            "max_drain_gap_ms": 1336,
+            "summary": "来电者多次要求计算“12加23”并重复询问AI的自我介绍，AI每次均回答“12加23等于35”，并先后以“困奥尼”和“通义千问”为名、以略有差异的表述介绍自身为能处理文本、图像、音频、视频或多模态信息、可聊天与解题的AI助手。",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "slider_end_boundary",
+      "passed": true,
+      "records": {
+        "mounted": true,
+        "total": 15,
+        "free_bytes": 2002944,
+        "total_bytes": 125829120,
+        "error": "",
+        "save": "failed",
+        "playback": 2,
+        "position_ms": 51089,
+        "playback_duration_ms": 51920,
+        "loading": false,
+        "offset": 3,
+        "transcript_offset": 0,
+        "transcript_next": 3,
+        "transcript_previous": 0,
+        "transcript_more": false,
+        "detail": {
+          "schema": 1,
+          "id": "00000012-1c2000af",
+          "call_id": 4,
+          "caller_first_media_ms": 555,
+          "caller_captured_samples": 818240,
+          "caller_gap_samples": 0,
+          "caller_gap_events": 0,
+          "caller_max_gap_samples": 0,
+          "assistant_first_media_ms": 545,
+          "assistant_captured_samples": 810560,
+          "assistant_gap_samples": 11520,
+          "assistant_gap_events": 6,
+          "assistant_max_gap_samples": 1920,
+          "gap_details_available": true,
+          "caller": "5550101",
+          "save": "incomplete",
+          "error": "audio_gaps",
+          "started_at": 1795856617,
+          "ended_at": 1795856668,
+          "duration_ms": 51810,
+          "answer_mode": "ai",
+          "taken_over": false,
+          "takeover_ms": 0,
+          "audio_available": true,
+          "dropped_frames": 0,
+          "gap_samples": 11520,
+          "text_drops": 0,
+          "queue_peak": 442,
+          "max_write_ms": 520,
+          "max_sync_ms": 432,
+          "max_drain_gap_ms": 13260,
+          "summary": "我是困阿尼，一个能处理文本、图像、音频和视频的多模态AI助手。",
+          "summary_state": "complete",
+          "transcription_state": "complete_with_audio_gaps"
+        },
+        "records": [
+          {
+            "schema": 1,
+            "id": "00000011-a68cfbdc",
+            "call_id": 3,
+            "caller_first_media_ms": 472,
+            "caller_captured_samples": 4860480,
+            "caller_gap_samples": 11200,
+            "caller_gap_events": 28,
+            "caller_max_gap_samples": 960,
+            "assistant_first_media_ms": 482,
+            "assistant_captured_samples": 4816000,
+            "assistant_gap_samples": 65280,
+            "assistant_gap_events": 33,
+            "assistant_max_gap_samples": 3200,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "failed",
+            "error": "storage_full",
+            "started_at": 1795856119,
+            "ended_at": 1795856425,
+            "duration_ms": 306075,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": false,
+            "dropped_frames": 0,
+            "gap_samples": 76480,
+            "text_drops": 0,
+            "queue_peak": 249,
+            "max_write_ms": 171,
+            "max_sync_ms": 574,
+            "max_drain_gap_ms": 6625,
+            "summary": "",
+            "summary_state": "pending",
+            "transcription_state": "partial_live"
+          },
+          {
+            "schema": 1,
+            "id": "00000010-33d7288f",
+            "call_id": 2,
+            "caller_first_media_ms": 620,
+            "caller_captured_samples": 1065920,
+            "caller_gap_samples": 960,
+            "caller_gap_events": 3,
+            "caller_max_gap_samples": 320,
+            "assistant_first_media_ms": 632,
+            "assistant_captured_samples": 1068800,
+            "assistant_gap_samples": 4160,
+            "assistant_gap_events": 2,
+            "assistant_max_gap_samples": 2240,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795855980,
+            "ended_at": 1795856047,
+            "duration_ms": 67582,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 5120,
+            "text_drops": 0,
+            "queue_peak": 298,
+            "max_write_ms": 702,
+            "max_sync_ms": 723,
+            "max_drain_gap_ms": 8132,
+            "summary": "请算一下12加23等于多少？",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          },
+          {
+            "schema": 1,
+            "id": "0000000f-40c23ac8",
+            "call_id": 1,
+            "caller_first_media_ms": 453,
+            "caller_captured_samples": 4831680,
+            "assistant_first_media_ms": 463,
+            "assistant_captured_samples": 4795840,
+            "gap_details_available": false,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795854166,
+            "ended_at": 1795854470,
+            "duration_ms": 304736,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 104640,
+            "text_drops": 0,
+            "queue_peak": 50,
+            "max_write_ms": 251,
+            "max_sync_ms": 354,
+            "max_drain_gap_ms": 1336,
+            "summary": "来电者多次要求计算“12加23”并重复询问AI的自我介绍，AI每次均回答“12加23等于35”，并先后以“困奥尼”和“通义千问”为名、以略有差异的表述介绍自身为能处理文本、图像、音频、视频或多模态信息、可聊天与解题的AI助手。",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "slider_start_boundary",
+      "passed": true,
+      "records": {
+        "mounted": true,
+        "total": 15,
+        "free_bytes": 2002944,
+        "total_bytes": 125829120,
+        "error": "",
+        "save": "failed",
+        "playback": 2,
+        "position_ms": 0,
+        "playback_duration_ms": 51920,
+        "loading": false,
+        "offset": 3,
+        "transcript_offset": 0,
+        "transcript_next": 3,
+        "transcript_previous": 0,
+        "transcript_more": false,
+        "detail": {
+          "schema": 1,
+          "id": "00000012-1c2000af",
+          "call_id": 4,
+          "caller_first_media_ms": 555,
+          "caller_captured_samples": 818240,
+          "caller_gap_samples": 0,
+          "caller_gap_events": 0,
+          "caller_max_gap_samples": 0,
+          "assistant_first_media_ms": 545,
+          "assistant_captured_samples": 810560,
+          "assistant_gap_samples": 11520,
+          "assistant_gap_events": 6,
+          "assistant_max_gap_samples": 1920,
+          "gap_details_available": true,
+          "caller": "5550101",
+          "save": "incomplete",
+          "error": "audio_gaps",
+          "started_at": 1795856617,
+          "ended_at": 1795856668,
+          "duration_ms": 51810,
+          "answer_mode": "ai",
+          "taken_over": false,
+          "takeover_ms": 0,
+          "audio_available": true,
+          "dropped_frames": 0,
+          "gap_samples": 11520,
+          "text_drops": 0,
+          "queue_peak": 442,
+          "max_write_ms": 520,
+          "max_sync_ms": 432,
+          "max_drain_gap_ms": 13260,
+          "summary": "我是困阿尼，一个能处理文本、图像、音频和视频的多模态AI助手。",
+          "summary_state": "complete",
+          "transcription_state": "complete_with_audio_gaps"
+        },
+        "records": [
+          {
+            "schema": 1,
+            "id": "00000011-a68cfbdc",
+            "call_id": 3,
+            "caller_first_media_ms": 472,
+            "caller_captured_samples": 4860480,
+            "caller_gap_samples": 11200,
+            "caller_gap_events": 28,
+            "caller_max_gap_samples": 960,
+            "assistant_first_media_ms": 482,
+            "assistant_captured_samples": 4816000,
+            "assistant_gap_samples": 65280,
+            "assistant_gap_events": 33,
+            "assistant_max_gap_samples": 3200,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "failed",
+            "error": "storage_full",
+            "started_at": 1795856119,
+            "ended_at": 1795856425,
+            "duration_ms": 306075,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": false,
+            "dropped_frames": 0,
+            "gap_samples": 76480,
+            "text_drops": 0,
+            "queue_peak": 249,
+            "max_write_ms": 171,
+            "max_sync_ms": 574,
+            "max_drain_gap_ms": 6625,
+            "summary": "",
+            "summary_state": "pending",
+            "transcription_state": "partial_live"
+          },
+          {
+            "schema": 1,
+            "id": "00000010-33d7288f",
+            "call_id": 2,
+            "caller_first_media_ms": 620,
+            "caller_captured_samples": 1065920,
+            "caller_gap_samples": 960,
+            "caller_gap_events": 3,
+            "caller_max_gap_samples": 320,
+            "assistant_first_media_ms": 632,
+            "assistant_captured_samples": 1068800,
+            "assistant_gap_samples": 4160,
+            "assistant_gap_events": 2,
+            "assistant_max_gap_samples": 2240,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795855980,
+            "ended_at": 1795856047,
+            "duration_ms": 67582,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 5120,
+            "text_drops": 0,
+            "queue_peak": 298,
+            "max_write_ms": 702,
+            "max_sync_ms": 723,
+            "max_drain_gap_ms": 8132,
+            "summary": "请算一下12加23等于多少？",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          },
+          {
+            "schema": 1,
+            "id": "0000000f-40c23ac8",
+            "call_id": 1,
+            "caller_first_media_ms": 453,
+            "caller_captured_samples": 4831680,
+            "assistant_first_media_ms": 463,
+            "assistant_captured_samples": 4795840,
+            "gap_details_available": false,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795854166,
+            "ended_at": 1795854470,
+            "duration_ms": 304736,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 104640,
+            "text_drops": 0,
+            "queue_peak": 50,
+            "max_write_ms": 251,
+            "max_sync_ms": 354,
+            "max_drain_gap_ms": 1336,
+            "summary": "来电者多次要求计算“12加23”并重复询问AI的自我介绍，AI每次均回答“12加23等于35”，并先后以“困奥尼”和“通义千问”为名、以略有差异的表述介绍自身为能处理文本、图像、音频、视频或多模态信息、可聊天与解题的AI助手。",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "05-detail-paused_snapshot",
+      "passed": true,
+      "labels": 16
+    },
+    {
+      "name": "transcript_native_scroll",
+      "passed": true,
+      "labels": [
+        {
+          "text": "00:05 来电人",
+          "before": 56,
+          "after": 24
+        },
+        {
+          "text": "请用一句话介绍你自己。",
+          "before": 79,
+          "after": 47
+        },
+        {
+          "text": "00:09 AI",
+          "before": 134,
+          "after": 102
+        },
+        {
+          "text": "我是困阿尼。",
+          "before": 157,
+          "after": 125
+        },
+        {
+          "text": "00:11 AI",
+          "before": 212,
+          "after": 180
+        },
+        {
+          "text": "一个能处理文本、图像、音频和视频的多模态AI助手。",
+          "before": 235,
+          "after": 203
+        }
+      ]
+    },
+    {
+      "name": "05-detail-scrolled_snapshot",
+      "passed": true,
+      "labels": 16
+    },
+    {
+      "name": "control_20_0_bounds",
+      "passed": true,
+      "x": 9,
+      "y": 1,
+      "width": 144,
+      "height": 36
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "57"
+      }
+    },
+    {
+      "name": "leave_detail_stops_playback",
+      "passed": true,
+      "records": {
+        "mounted": true,
+        "total": 15,
+        "free_bytes": 2002944,
+        "total_bytes": 125829120,
+        "error": "",
+        "save": "failed",
+        "playback": 0,
+        "position_ms": 0,
+        "playback_duration_ms": 51920,
+        "loading": false,
+        "offset": 3,
+        "transcript_offset": 0,
+        "transcript_next": 3,
+        "transcript_previous": 0,
+        "transcript_more": false,
+        "detail": {
+          "schema": 1,
+          "id": "00000012-1c2000af",
+          "call_id": 4,
+          "caller_first_media_ms": 555,
+          "caller_captured_samples": 818240,
+          "caller_gap_samples": 0,
+          "caller_gap_events": 0,
+          "caller_max_gap_samples": 0,
+          "assistant_first_media_ms": 545,
+          "assistant_captured_samples": 810560,
+          "assistant_gap_samples": 11520,
+          "assistant_gap_events": 6,
+          "assistant_max_gap_samples": 1920,
+          "gap_details_available": true,
+          "caller": "5550101",
+          "save": "incomplete",
+          "error": "audio_gaps",
+          "started_at": 1795856617,
+          "ended_at": 1795856668,
+          "duration_ms": 51810,
+          "answer_mode": "ai",
+          "taken_over": false,
+          "takeover_ms": 0,
+          "audio_available": true,
+          "dropped_frames": 0,
+          "gap_samples": 11520,
+          "text_drops": 0,
+          "queue_peak": 442,
+          "max_write_ms": 520,
+          "max_sync_ms": 432,
+          "max_drain_gap_ms": 13260,
+          "summary": "我是困阿尼，一个能处理文本、图像、音频和视频的多模态AI助手。",
+          "summary_state": "complete",
+          "transcription_state": "complete_with_audio_gaps"
+        },
+        "records": [
+          {
+            "schema": 1,
+            "id": "00000011-a68cfbdc",
+            "call_id": 3,
+            "caller_first_media_ms": 472,
+            "caller_captured_samples": 4860480,
+            "caller_gap_samples": 11200,
+            "caller_gap_events": 28,
+            "caller_max_gap_samples": 960,
+            "assistant_first_media_ms": 482,
+            "assistant_captured_samples": 4816000,
+            "assistant_gap_samples": 65280,
+            "assistant_gap_events": 33,
+            "assistant_max_gap_samples": 3200,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "failed",
+            "error": "storage_full",
+            "started_at": 1795856119,
+            "ended_at": 1795856425,
+            "duration_ms": 306075,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": false,
+            "dropped_frames": 0,
+            "gap_samples": 76480,
+            "text_drops": 0,
+            "queue_peak": 249,
+            "max_write_ms": 171,
+            "max_sync_ms": 574,
+            "max_drain_gap_ms": 6625,
+            "summary": "",
+            "summary_state": "pending",
+            "transcription_state": "partial_live"
+          },
+          {
+            "schema": 1,
+            "id": "00000010-33d7288f",
+            "call_id": 2,
+            "caller_first_media_ms": 620,
+            "caller_captured_samples": 1065920,
+            "caller_gap_samples": 960,
+            "caller_gap_events": 3,
+            "caller_max_gap_samples": 320,
+            "assistant_first_media_ms": 632,
+            "assistant_captured_samples": 1068800,
+            "assistant_gap_samples": 4160,
+            "assistant_gap_events": 2,
+            "assistant_max_gap_samples": 2240,
+            "gap_details_available": true,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795855980,
+            "ended_at": 1795856047,
+            "duration_ms": 67582,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 5120,
+            "text_drops": 0,
+            "queue_peak": 298,
+            "max_write_ms": 702,
+            "max_sync_ms": 723,
+            "max_drain_gap_ms": 8132,
+            "summary": "请算一下12加23等于多少？",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          },
+          {
+            "schema": 1,
+            "id": "0000000f-40c23ac8",
+            "call_id": 1,
+            "caller_first_media_ms": 453,
+            "caller_captured_samples": 4831680,
+            "assistant_first_media_ms": 463,
+            "assistant_captured_samples": 4795840,
+            "gap_details_available": false,
+            "caller": "5550101",
+            "save": "incomplete",
+            "error": "audio_gaps",
+            "started_at": 1795854166,
+            "ended_at": 1795854470,
+            "duration_ms": 304736,
+            "answer_mode": "ai",
+            "taken_over": false,
+            "takeover_ms": 0,
+            "audio_available": true,
+            "dropped_frames": 0,
+            "gap_samples": 104640,
+            "text_drops": 0,
+            "queue_peak": 50,
+            "max_write_ms": 251,
+            "max_sync_ms": 354,
+            "max_drain_gap_ms": 1336,
+            "summary": "来电者多次要求计算“12加23”并重复询问AI的自我介绍，AI每次均回答“12加23等于35”，并先后以“困奥尼”和“通义千问”为名、以略有差异的表述介绍自身为能处理文本、图像、音频、视频或多模态信息、可聊天与解题的AI助手。",
+            "summary_state": "complete",
+            "transcription_state": "complete_with_audio_gaps"
+          }
+        ]
+      }
+    },
+    {
+      "name": "control_16_2_bounds",
+      "passed": true,
+      "x": 17,
+      "y": 189,
+      "width": 448,
+      "height": 65
+    },
+    {
+      "name": "page_8",
+      "passed": true,
+      "status": {
+        "page": "8",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "58"
+      }
+    },
+    {
+      "name": "05-detail-reopened_snapshot",
+      "passed": true,
+      "labels": 16
+    },
+    {
+      "name": "detail_reentry_resets_scroll",
+      "passed": true,
+      "header": {
+        "text": "00:05 来电人",
+        "x": 186,
+        "y": 56,
+        "w": 262,
+        "h": 19,
+        "font_height": 19,
+        "long_mode": 0
+      }
+    },
+    {
+      "name": "control_20_0_bounds",
+      "passed": true,
+      "x": 9,
+      "y": 1,
+      "width": 144,
+      "height": 36
+    },
+    {
+      "name": "page_7",
+      "passed": true,
+      "status": {
+        "page": "7",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "59"
+      }
+    },
+    {
+      "name": "control_1_0_bounds",
+      "passed": true,
+      "x": 19,
+      "y": 280,
+      "width": 140,
+      "height": 35
+    },
+    {
+      "name": "page_0",
+      "passed": true,
+      "status": {
+        "page": "0",
+        "wifi": "1",
+        "bound": "1",
+        "ready": "1",
+        "fresh": "1",
+        "hfp": "3",
+        "scan": "0",
+        "count": "0",
+        "operation": "0",
+        "stage": "ready",
+        "error": "",
+        "lvgl_stack_free": "4008",
+        "ai": "1",
+        "transcripts": "2",
+        "following": "1",
+        "ai_error": "none",
+        "pointer_clicks": "60"
+      }
+    }
+  ],
+  "result": "PASS",
+  "touch": {
+    "initialized": "1",
+    "polls": "8846",
+    "errors": "0",
+    "rejected": "0",
+    "physical_down": "0",
+    "physical_up": "0",
+    "injected_down": "137",
+    "injected_up": "137",
+    "raw_x": "0",
+    "raw_y": "0",
+    "x": "89",
+    "y": "297",
+    "down": "0",
+    "max_poll_gap_ms": "1005",
+    "max_read_us": "137713",
+    "grid": "0",
+    "physical_mask": "0",
+    "injected_mask": "0",
+    "pending": "0",
+    "reads": "22413",
+    "max_read_gap_ms": "550",
+    "overflows": "0",
+    "queued": "0"
+  },
+  "final_ui": {
+    "page": "0",
+    "wifi": "1",
+    "bound": "1",
+    "ready": "1",
+    "fresh": "1",
+    "hfp": "3",
+    "scan": "0",
+    "count": "0",
+    "operation": "0",
+    "stage": "ready",
+    "error": "",
+    "lvgl_stack_free": "4008",
+    "ai": "1",
+    "transcripts": "2",
+    "following": "1",
+    "ai_error": "none",
+    "pointer_clicks": "60"
+  }
+}

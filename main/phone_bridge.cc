@@ -20,7 +20,10 @@
 #include "esp_timer.h"
 #include "freertos/idf_additions.h"
 #include "ima_adpcm.h"
+#include "mbedtls/base64.h"
 #include "phone_downlink.h"
+#include "phone_media_redundancy.h"
+#include "phone_media_submission.h"
 #if CONFIG_GATEWAY_MANAGER
 #include "gateway_manager.h"
 #include "gateway_serial.h"
@@ -139,7 +142,12 @@ bool PhoneBridge::SetAiRoute(bool enabled) {
     }
     ai_route_.store(enabled);
     ++ai_epoch_;
-    ai_downlink_.Clear();
+    if (enabled) {
+        ai_downlink_.Reset();
+        ai_reply_token_ = 0;
+    } else {
+        ai_downlink_.Abort();
+    }
     phone_uplink_.clear();
     ai_played_us_ = 0;
     ai_failure_.store(PhoneAiFailure::None);
@@ -150,6 +158,16 @@ bool PhoneBridge::SetAiRoute(bool enabled) {
              "uplink_drops=%lu",
              enabled, (unsigned long)ai_epoch_.load(), (unsigned long)ai_rx_samples_,
              (unsigned long)ai_tx_samples_, (unsigned long)ai_uplink_drops_);
+    if (!enabled) {
+        const auto& s = ai_downlink_.stats();
+        ESP_LOGI(TAG,
+                 "AI_PLAYOUT summary received=%lu played=%lu target_ms=%u first_delay_ms=%lu "
+                 "underruns=%lu prefill_ms=%lu refill_ms=%lu tail_padding=%lu arrival_max_ms=%lu",
+                 (unsigned long)s.received, (unsigned long)s.played, ai_downlink_.target_ms(),
+                 (unsigned long)s.first_play_delay_ms, (unsigned long)s.underruns,
+                 (unsigned long)s.prefill_frames * 20, (unsigned long)s.refill_frames * 20,
+                 (unsigned long)s.tail_padding, (unsigned long)s.arrival_gap_max_ms);
+    }
     return true;
 }
 
@@ -160,7 +178,7 @@ void PhoneBridge::InvalidateAiMedia(const char* reason, PhoneAiFailure failure) 
     if (AiAudioFailed())
         return;
     ai_failure_.store(failure);
-    ai_downlink_.Clear();
+    ai_downlink_.Abort();
     phone_uplink_.clear();
     ESP_LOGW(TAG, "PHONE_AI failure=media_changed reason=%s", reason);
 }
@@ -173,7 +191,8 @@ void PhoneBridge::QueueAiDownlink(std::unique_ptr<AudioStreamPacket> packet) {
     if (!ai_route_.load() || AiAudioFailed())
         return;
     const size_t samples = packet->payload.size() / 2;
-    if (!ai_downlink_.Push(reinterpret_cast<const int16_t*>(packet->payload.data()), samples)) {
+    if (!ai_downlink_.Push(reinterpret_cast<const int16_t*>(packet->payload.data()), samples,
+                           esp_timer_get_time())) {
         ai_failure_.store(PhoneAiFailure::AudioQueueOverflow);
         ESP_LOGE(TAG, "PHONE_AI failure=downlink_overflow queued_samples=%u incoming=%u",
                  unsigned(ai_downlink_.size()), unsigned(samples));
@@ -183,6 +202,93 @@ void PhoneBridge::QueueAiDownlink(std::unique_ptr<AudioStreamPacket> packet) {
     if (ai_rx_samples_ == samples || ai_rx_samples_ % 24000 < samples)
         ESP_LOGI(TAG, "PHONE_AI cloud_rx_samples=%lu queued_ms=%u", (unsigned long)ai_rx_samples_,
                  unsigned(ai_downlink_.size() / 24));
+}
+
+void PhoneBridge::BeginAiReply(uint64_t token) {
+    std::lock_guard<std::mutex> lock(ai_mutex_);
+    if (!ai_route_.load() || AiAudioFailed())
+        return;
+    ai_reply_token_ = token;
+    ai_downlink_.Begin();
+    ai_previous_frame_ = PhoneAiPlayout::Frame::Idle;
+    ESP_LOGI(TAG, "AI_PLAYOUT begin token=%llu prebuffer_ms=%u", (unsigned long long)token,
+             PhoneAiPlayout::kBaseMs);
+}
+
+void PhoneBridge::FinishAiReply(uint64_t token) {
+    std::lock_guard<std::mutex> lock(ai_mutex_);
+    if (!ai_route_.load() || token != ai_reply_token_ || AiAudioFailed())
+        return;
+    ai_downlink_.Finish();
+    const auto& s = ai_downlink_.stats();
+    ESP_LOGI(TAG, "AI_PLAYOUT cloud_done received=%lu queued_ms=%u underruns=%lu refill_ms=%lu",
+             (unsigned long)s.received, unsigned(ai_downlink_.size() / 24),
+             (unsigned long)s.underruns, (unsigned long)s.refill_frames * 20);
+}
+
+bool PhoneBridge::HandleAiDebugCommand(const char* line) {
+    const bool dump = !strcmp(line, "phone ai source dump");
+    if (!dump && strcmp(line, "phone ai stats"))
+        return false;
+    int16_t* snapshot = nullptr;
+    size_t samples = 0;
+    {
+        std::lock_guard<std::mutex> lock(ai_mutex_);
+        const auto& s = ai_downlink_.stats();
+        printf(
+            "AI_PLAYOUT active=%d received=%lu played=%lu queued_ms=%u target_ms=%u "
+            "first_delay_ms=%lu underruns=%lu prefill_ms=%lu refill_ms=%lu tail_padding=%lu "
+            "arrival_max_ms=%lu\n",
+            int(ai_route_.load()), (unsigned long)s.received, (unsigned long)s.played,
+            unsigned(ai_downlink_.size() / 24), ai_downlink_.target_ms(),
+            (unsigned long)s.first_play_delay_ms, (unsigned long)s.underruns,
+            (unsigned long)s.prefill_frames * 20, (unsigned long)s.refill_frames * 20,
+            (unsigned long)s.tail_padding, (unsigned long)s.arrival_gap_max_ms);
+        if (!dump)
+            return true;
+        // Consumed ring slots retain the exact cloud PCM until overwritten.
+        // Export only a complete, unwrapped last reply, after the call, and copy
+        // under lock so a subsequent call cannot alter bytes during USB export.
+        if (ai_route_.load() || !ai_storage_ || !s.received || s.received > 24000 * 30) {
+            puts("AI_SOURCE_ERROR require_ended_call_and_last_reply_at_most_30_seconds");
+            return true;
+        }
+        samples = s.received;
+        snapshot = static_cast<int16_t*>(
+            heap_caps_malloc(samples * 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (!snapshot) {
+            constexpr uint32_t caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+            constexpr uint32_t internal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+            printf(
+                "AI_SOURCE_ERROR allocation bytes=%u caps=0x%lx internal_free=%u min=%u "
+                "largest=%u psram_free=%u largest=%u\n",
+                unsigned(samples * 2), (unsigned long)caps,
+                unsigned(heap_caps_get_free_size(internal)),
+                unsigned(heap_caps_get_minimum_free_size(internal)),
+                unsigned(heap_caps_get_largest_free_block(internal)),
+                unsigned(heap_caps_get_free_size(caps)),
+                unsigned(heap_caps_get_largest_free_block(caps)));
+            return true;
+        }
+        memcpy(snapshot, ai_storage_, samples * 2);
+    }
+    const auto* bytes = reinterpret_cast<const uint8_t*>(snapshot);
+    printf("PCM_BEGIN rate=24000 bytes=%u generation=0 encoding=base64z goal=%u\n",
+           unsigned(samples * 2), unsigned(samples * 2));
+    for (size_t offset = 0; offset < samples * 2; offset += 192) {
+        unsigned char encoded[257];
+        size_t written = 0;
+        const size_t count = std::min(size_t(192), samples * 2 - offset);
+        if (mbedtls_base64_encode(encoded, sizeof(encoded), &written, bytes + offset, count)) {
+            puts("AI_SOURCE_ERROR encoding_failed");
+            heap_caps_free(snapshot);
+            return true;
+        }
+        printf("PCM64 %u %.*s\n", unsigned(offset), int(written), encoded);
+    }
+    printf("PCM_END crc32=%08" PRIx32 "\n", esp_crc32_le(0, bytes, samples * 2));
+    heap_caps_free(snapshot);
+    return true;
 }
 
 std::unique_ptr<AudioStreamPacket> PhoneBridge::PopPhoneUplink() {
@@ -196,7 +302,7 @@ std::unique_ptr<AudioStreamPacket> PhoneBridge::PopPhoneUplink() {
 
 bool PhoneBridge::AiPlaybackIdle() {
     std::lock_guard<std::mutex> lock(ai_mutex_);
-    return !ai_downlink_.size() &&
+    return ai_downlink_.drained() &&
            (!ai_played_us_ || esp_timer_get_time() - ai_played_us_ > 250000);
 }
 
@@ -542,6 +648,20 @@ void PhoneBridge::RunUdp() {
         close(fd);
         return;
     }
+    // Keep paced telephone media ahead of bulk cloud/TLS traffic on Wi-Fi.
+    // IDF maps IP precedence 6 to AC_VO; this is a scheduling hint, not a
+    // delivery guarantee. Leave unsupported transports usable at default QoS.
+    const int voice_tos = 6 << 5;
+    int actual_tos = -1;
+    socklen_t tos_length = sizeof(actual_tos);
+    if (setsockopt(fd, IPPROTO_IP, IP_TOS, &voice_tos, sizeof(voice_tos)) == 0 &&
+        getsockopt(fd, IPPROTO_IP, IP_TOS, &actual_tos, &tos_length) == 0 &&
+        actual_tos == voice_tos) {
+        ESP_LOGI(TAG, "UDP QoS requested_tos=%d actual_tos=%d queue=voice", voice_tos, actual_tos);
+    } else {
+        ESP_LOGW(TAG, "UDP QoS unavailable requested_tos=%d actual_tos=%d errno=%d", voice_tos,
+                 actual_tos, errno);
+    }
 #if CONFIG_LWIP_SO_RCVBUF
     // Bound bytes separately from the per-socket mailbox packet count. Wi-Fi
     // payload allocation follows the board's supported PSRAM configuration.
@@ -582,7 +702,52 @@ void PhoneBridge::RunUdp() {
     unsigned rx_burst_peak = 0;
     uint8_t tx_adpcm_index = 32;
     unsigned tx_codec = 1;
-    int64_t next_tx_us = 0;
+    PhoneMediaRedundancy redundancy;
+    // Optional transport repair; never take a large internal fallback on a
+    // board without initialized PSRAM. At most two extra ADPCM datagrams per
+    // media frame, with no new task, unbounded queue or playback delay.
+    const uint32_t redundancy_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    auto* redundancy_storage = static_cast<PhoneMediaRedundancy::Storage*>(
+        heap_caps_calloc(1, sizeof(PhoneMediaRedundancy::Storage), redundancy_caps));
+    redundancy.Attach(redundancy_storage);
+    if (!redundancy_storage) {
+        constexpr uint32_t internal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+        ESP_LOGW(TAG,
+                 "UDP repair disabled bytes=%u caps=0x%" PRIx32
+                 " internal_free=%u internal_min=%u internal_largest=%u"
+                 " psram_free=%u psram_largest=%u",
+                 unsigned(sizeof(PhoneMediaRedundancy::Storage)), redundancy_caps,
+                 unsigned(heap_caps_get_free_size(internal)),
+                 unsigned(heap_caps_get_minimum_free_size(internal)),
+                 unsigned(heap_caps_get_largest_free_block(internal)),
+                 unsigned(heap_caps_get_free_size(redundancy_caps)),
+                 unsigned(heap_caps_get_largest_free_block(redundancy_caps)));
+    } else {
+        ESP_LOGI(TAG, "UDP repair bytes=%u caps=0x%" PRIx32 " copies_ms=60,120 max_age_ms=180",
+                 unsigned(sizeof(PhoneMediaRedundancy::Storage)), redundancy_caps);
+    }
+    uint32_t repair_packets = 0, repair_errors = 0;
+    PhoneMediaSubmission submission;
+    auto* submission_storage = static_cast<PhoneMediaSubmission::Storage*>(
+        heap_caps_calloc(1, sizeof(PhoneMediaSubmission::Storage), redundancy_caps));
+    submission.Attach(submission_storage);
+    if (!submission_storage) {
+        constexpr uint32_t internal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+        ESP_LOGW(TAG,
+                 "UDP submission retry disabled bytes=%u caps=0x%" PRIx32
+                 " internal_free=%u internal_min=%u internal_largest=%u"
+                 " psram_free=%u psram_largest=%u",
+                 unsigned(sizeof(PhoneMediaSubmission::Storage)), redundancy_caps,
+                 unsigned(heap_caps_get_free_size(internal)),
+                 unsigned(heap_caps_get_minimum_free_size(internal)),
+                 unsigned(heap_caps_get_largest_free_block(internal)),
+                 unsigned(heap_caps_get_free_size(redundancy_caps)),
+                 unsigned(heap_caps_get_largest_free_block(redundancy_caps)));
+    }
+    uint32_t submit_attempts = 0, submit_recovered = 0, submit_expired = 0;
+    PhoneMediaClock tx_clock;
+    int64_t last_tx_us = 0, tx_gap_max_us = 0, tx_work_max_us = 0;
+    int64_t ai_fir_max_us = 0;
     uint32_t tx_queue_dropped_frames = 0;
     uint32_t expected_seq = 0, sequence_gaps = 0, reordered = 0, queue_drops = 0;
     uint32_t tx_window_samples = 0;
@@ -601,6 +766,25 @@ void PhoneBridge::RunUdp() {
     unsigned ai_peer_rate = 0;
     uint32_t route_epoch = ai_epoch_.load();
     int16_t ai_frame[480]{}, wire_pcm[320]{};
+    auto record_sent = [&](const uint8_t* datagram, size_t bytes) {
+        const unsigned rate = r16(datagram + 28);
+        const size_t count = rate / 50;
+        bool valid = false;
+        if (datagram[7] == 2) {
+            valid = ima_adpcm_decode(datagram + kHeader, bytes - kHeader, count,
+                                     reinterpret_cast<uint8_t*>(wire_pcm), sizeof(wire_pcm));
+        } else if (bytes == kHeader + count * 2 && count <= kFrame16) {
+            for (size_t i = 0; i < count; ++i)
+                wire_pcm[i] = int16_t(uint16_t(datagram[kHeader + 2 * i]) |
+                                      uint16_t(datagram[kHeader + 2 * i + 1]) << 8);
+            valid = true;
+        }
+        if (valid)
+            CallRecords::Instance().Capture(true, wire_pcm, count, rate, r32(datagram + 20),
+                                            r32(datagram + 16));
+        else
+            ESP_LOGE(TAG, "sent media could not be decoded for recording");
+    };
     constexpr size_t kMaxUplinkSamples = kFrame16 * 12;
     uplink_pending.reserve(kMaxUplinkSamples + 960);
     ESP_LOGI(TAG, "PCM prebuffer_ms=160 conceal_limit_ms=100 history_caps=0x%" PRIx32,
@@ -648,8 +832,22 @@ void PhoneBridge::RunUdp() {
             ESP_LOGW(TAG, "UDP control not ready; stop stale uplink");
         }
 #endif
+        bool phone_ended = false;
+#if CONFIG_GATEWAY_MANAGER
+        phone_status_t phone_status{};
+        int64_t phone_age_ms = 0;
+        uint32_t phone_duration_ms = 0;
+        const bool phone_fresh =
+            gateway_manager_get_phone_status(&phone_status, &phone_age_ms, &phone_duration_ms);
+        phone_ended =
+            phone_fresh && (phone_status.phase == PHONE_IDLE || phone_status.phase == PHONE_ENDED);
+#endif
         if (have_session && last_rx_us && esp_timer_get_time() - last_rx_us > 1000000) {
-            InvalidateAiMedia("media_timeout", PhoneAiFailure::GatewayMediaTimeout);
+            // SCO normally stops on hangup before the main application has
+            // processed its scheduled call-state callback. A fresh authenticated
+            // end state is expected silence; active/unknown calls still fail.
+            if (!phone_ended)
+                InvalidateAiMedia("media_timeout", PhoneAiFailure::GatewayMediaTimeout);
             ESP_LOGW(TAG, "phone media expired; stop stale uplink generation=%" PRIu32, generation);
             have_session = false;
             uplink_pending.clear();
@@ -659,6 +857,8 @@ void PhoneBridge::RunUdp() {
         const bool ai_route = ai_route_.load();
         if (route_epoch != ai_epoch_.load()) {
             route_epoch = ai_epoch_.load();
+            redundancy.Reset();
+            submission.Reset();
             ai_peer_rate = 0;
             uplink_pending.clear();
             clear_prebuffer();
@@ -666,11 +866,6 @@ void PhoneBridge::RunUdp() {
         }
         bool call_active = false;
 #if CONFIG_GATEWAY_MANAGER
-        phone_status_t phone_status{};
-        int64_t phone_age_ms = 0;
-        uint32_t phone_duration_ms = 0;
-        const bool phone_fresh =
-            gateway_manager_get_phone_status(&phone_status, &phone_age_ms, &phone_duration_ms);
         // A missed control heartbeat is unknown, not a hangup. Preserve the
         // current call only while authenticated media is still arriving; the
         // one-second media lease above bounds recovery on an actual link loss.
@@ -740,7 +935,10 @@ void PhoneBridge::RunUdp() {
                     source_concealed_packets = 0;
                     last_rx_us = max_gap_us = 0;
                     tx_seq = 0;
-                    next_tx_us = 0;
+                    redundancy.Reset();
+                    submission.Reset();
+                    tx_clock.Reset();
+                    last_tx_us = tx_gap_max_us = tx_work_max_us = ai_fir_max_us = 0;
                     tx_adpcm_index = 32;
                     uplink_pending.clear();
                     ai_peer_rate = 0;
@@ -871,20 +1069,76 @@ void PhoneBridge::RunUdp() {
         }
         const size_t out_samples = peer_rate == 16000 ? kFrame16 : kFrame8;
         const int64_t tx_now_us = esp_timer_get_time();
+        if (!have_session || !ai_route || phone_ended || route_epoch != ai_epoch_.load())
+            submission.Reset();
+        if (submission.active()) {
+            if (submission.Expired(tx_now_us)) {
+                ++submit_expired;
+                ESP_LOGW(TAG, "UDP submission expired sequence=%lu age_ms=%lld expired=%lu",
+                         (unsigned long)r32(submission.data() + 20),
+                         (long long)(submission.age_us(tx_now_us) / 1000),
+                         (unsigned long)submit_expired);
+                submission.Reset();
+            } else if (submission.Due(tx_now_us)) {
+                ++submit_attempts;
+                const int retry = sendto(fd, submission.data(), submission.bytes(), 0,
+                                         reinterpret_cast<sockaddr*>(&peer), peer_len);
+                if (retry == int(submission.bytes())) {
+                    record_sent(submission.data(), submission.bytes());
+                    if (submission.data()[7] == 2)
+                        redundancy.Remember(r32(submission.data() + 20), submission.data(),
+                                            submission.bytes(), tx_now_us);
+#if CONFIG_GATEWAY_MANAGER
+                    gateway_manager_note_media(true);
+#endif
+                    ++submit_recovered;
+                    ESP_LOGI(TAG, "UDP submission recovered sequence=%lu age_ms=%lld recovered=%lu",
+                             (unsigned long)r32(submission.data() + 20),
+                             (long long)(submission.age_us(tx_now_us) / 1000),
+                             (unsigned long)submit_recovered);
+                    submission.Reset();
+                } else {
+                    submission.Failed(tx_now_us);
+                }
+            }
+            // Receive/control/cancellation run on every iteration. Do not pop
+            // another source frame or commit a later recording before this one.
+            continue;
+        }
         // Capture arrives in 60 ms blocks. Pace the three media datagrams instead
         // of submitting them together to the Wi-Fi/Bluetooth coexistence window.
         // After a scheduling stall, permit at most one packet per task iteration.
         if (have_session && (ai_route || uplink_pending.size() >= kFrame16) &&
-            tx_now_us >= next_tx_us) {
-            next_tx_us = std::max(next_tx_us + INT64_C(20000), tx_now_us + INT64_C(10000));
+            tx_clock.Due(tx_now_us)) {
+            bool has_ai_source_frame = false;
+            if (last_tx_us)
+                tx_gap_max_us = std::max(tx_gap_max_us, tx_now_us - last_tx_us);
+            last_tx_us = tx_now_us;
+            tx_clock.Sent(tx_now_us);
             if (ai_route) {
                 std::lock_guard<std::mutex> lock(ai_mutex_);
-                const size_t samples = ai_downlink_.Pop(ai_frame, 480);
+                const auto before = ai_downlink_.stats().played;
+                const auto frame = ai_downlink_.Pop(ai_frame, tx_now_us);
+                const auto samples = ai_downlink_.stats().played - before;
+                has_ai_source_frame = samples != 0;
+                if (frame != ai_previous_frame_) {
+                    const auto& s = ai_downlink_.stats();
+                    ESP_LOGI(TAG,
+                             "AI_PLAYOUT state=%u queued_ms=%u target_ms=%u first_delay_ms=%lu "
+                             "underruns=%lu refill_ms=%lu received=%lu played=%lu",
+                             unsigned(frame), unsigned(ai_downlink_.size() / 24),
+                             ai_downlink_.target_ms(), (unsigned long)s.first_play_delay_ms,
+                             (unsigned long)s.underruns, (unsigned long)s.refill_frames * 20,
+                             (unsigned long)s.received, (unsigned long)s.played);
+                    ai_previous_frame_ = frame;
+                }
                 if (samples) {
                     ai_played_us_ = tx_now_us;
                     ai_tx_samples_ += samples;
                 }
+                const int64_t fir_begin_us = esp_timer_get_time();
                 ai_output_converter.Process(ai_frame, 480, wire_pcm, out_samples);
+                ai_fir_max_us = std::max(ai_fir_max_us, esp_timer_get_time() - fir_begin_us);
             } else {
                 for (size_t i = 0; i < out_samples; ++i)
                     wire_pcm[i] = uplink_pending[peer_rate == 16000 ? i : i * 2];
@@ -936,14 +1190,73 @@ void PhoneBridge::RunUdp() {
             }
             const int sent = sendto(fd, out, kHeader + payload_bytes, 0,
                                     reinterpret_cast<sockaddr*>(&peer), peer_len);
-            if (sent == int(kHeader + payload_bytes))
-                CallRecords::Instance().Capture(true, wire_pcm, out_samples, peer_rate);
+            const int primary_send_errno = errno;
+            if (sent != int(kHeader + payload_bytes) && ai_route && has_ai_source_frame &&
+                (primary_send_errno == ENOMEM || primary_send_errno == ENOBUFS ||
+                 primary_send_errno == EAGAIN || primary_send_errno == EWOULDBLOCK))
+                submission.Hold(out, kHeader + payload_bytes, tx_now_us);
+            if (ai_route && out[7] == 2) {
+                // Replay only packets that were originally submitted
+                // successfully. The recording tap below remains one unique
+                // source frame per sequence, never a second copy of speech.
+                // Repair is best effort, below the original media and control
+                // packets. Keeping every copy in AC_VO can starve cloud TCP
+                // on a busy coexistence link and create a source underrun.
+                // One owner uses this fd; each send builds its own IP header.
+                bool repair_tos_set = false;
+                for (uint32_t delay : {3u, 6u}) {
+                    if (sent != int(kHeader + payload_bytes))
+                        break;  // A congested primary takes precedence over optional copies.
+                    const auto* previous = redundancy.Find(tx_seq - delay, tx_now_us);
+                    if (!previous)
+                        continue;
+                    if (!repair_tos_set) {
+                        const int repair_tos = 0;
+                        if (setsockopt(fd, IPPROTO_IP, IP_TOS, &repair_tos, sizeof(repair_tos))) {
+                            ++repair_errors;
+                            break;
+                        }
+                        repair_tos_set = true;
+                    }
+                    const int repeated = sendto(fd, previous->data, previous->bytes, 0,
+                                                reinterpret_cast<sockaddr*>(&peer), peer_len);
+                    if (repeated == previous->bytes)
+                        ++repair_packets;
+                    else
+                        ++repair_errors;
+                }
+                if (repair_tos_set &&
+                    setsockopt(fd, IPPROTO_IP, IP_TOS, &voice_tos, sizeof(voice_tos))) {
+                    ESP_LOGE(TAG, "UDP repair failed to restore media QoS errno=%d", errno);
+                    InvalidateAiMedia("repair_qos", PhoneAiFailure::GatewayMediaTimeout);
+                    close(fd);
+                    heap_caps_free(redundancy_storage);
+                    heap_caps_free(submission_storage);
+                    return;
+                }
+                // Do not duplicate idle/prefill/refill silence. The short
+                // history still repairs the tail of the preceding speech.
+                if (sent == int(kHeader + payload_bytes) && has_ai_source_frame)
+                    redundancy.Remember(tx_seq, out, kHeader + payload_bytes, tx_now_us);
+            } else {
+                redundancy.Reset();
+            }
+            if (sent == int(kHeader + payload_bytes)) {
+                // Record the same media clock carried by HFAP, as on receive.
+                // Task scheduling delays must not splice zero blocks into
+                // consecutive source PCM. Failed/skipped sequence numbers
+                // still leave exact holes; this is not an HFP output capture.
+                // When ADPCM is negotiated, retain the exact PCM reconstructed
+                // by the gateway, including transport quantization. Never make
+                // the saved track cleaner than the media actually sent.
+                record_sent(out, kHeader + payload_bytes);
+            }
 #if CONFIG_GATEWAY_MANAGER
             if (sent == int(kHeader + payload_bytes))
                 gateway_manager_note_media(true);
 #endif
             if (sent != int(kHeader + payload_bytes)) {
-                const int send_errno = errno;
+                const int send_errno = primary_send_errno;
                 if (++tx_errors == 1 || (tx_errors % 50) == 0) {
                     constexpr uint32_t internal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
                     constexpr uint32_t external = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
@@ -963,6 +1276,7 @@ void PhoneBridge::RunUdp() {
             if (!ai_route)
                 uplink_pending.erase(uplink_pending.begin(), uplink_pending.begin() + kFrame16);
             tx_seq++;
+            tx_work_max_us = std::max(tx_work_max_us, esp_timer_get_time() - tx_now_us);
             if (++tx_packets == 1 || (tx_packets % 250) == 0) {
                 const uint32_t rms =
                     tx_window_samples
@@ -970,8 +1284,14 @@ void PhoneBridge::RunUdp() {
                               std::sqrt(static_cast<double>(tx_window_sum_sq) / tx_window_samples))
                         : 0;
                 ESP_LOGI(TAG,
-                         "TX packets=%" PRIu32 " rate=%u rms=%" PRIu32 " peak=%d samples=%" PRIu32,
-                         tx_packets, peer_rate, rms, tx_window_peak, tx_window_samples);
+                         "TX packets=%" PRIu32 " rate=%u rms=%" PRIu32 " peak=%d samples=%" PRIu32
+                         " fir_max_us=%" PRId64 " work_max_us=%" PRId64 " gap_max_ms=%" PRId64
+                         " repair_packets=%" PRIu32 " repair_errors=%" PRIu32
+                         " submit_attempts=%" PRIu32 " submit_recovered=%" PRIu32
+                         " submit_expired=%" PRIu32,
+                         tx_packets, peer_rate, rms, tx_window_peak, tx_window_samples,
+                         ai_fir_max_us, tx_work_max_us, tx_gap_max_us / 1000, repair_packets,
+                         repair_errors, submit_attempts, submit_recovered, submit_expired);
                 tx_window_samples = 0;
                 tx_window_sum_sq = 0;
                 tx_window_peak = 0;

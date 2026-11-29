@@ -270,12 +270,16 @@ std::string SummaryRequest(const std::string& text, const AliyunRealtimeConfig& 
                            const std::function<bool()>& canceled) {
     if (canceled())
         return {};
+    const auto started = esp_timer_get_time();
+    ESP_LOGI("call_cloud", "summary_request model=%s input_bytes=%u", kCallSummaryModel,
+             unsigned(text.size()));
     auto http = Board::GetInstance().GetNetwork()->CreateHttp(4);
     http->SetTimeout(8000);
     http->SetHeader("Authorization", "Bearer " + config.api_key);
     http->SetHeader("Content-Type", "application/json");
     auto* root = cJSON_CreateObject();
-    cJSON_AddStringToObject(root, "model", "qwen-plus");
+    cJSON_AddStringToObject(root, "model", kCallSummaryModel);
+    cJSON_AddBoolToObject(root, "enable_thinking", false);
     cJSON_AddNumberToObject(root, "max_tokens", 160);
     auto* messages = cJSON_AddArrayToObject(root, "messages");
     auto* system = cJSON_CreateObject();
@@ -299,11 +303,13 @@ std::string SummaryRequest(const std::string& text, const AliyunRealtimeConfig& 
     const std::string endpoint = "https://" + config.workspace_id + "." + config.region +
                                  ".maas.aliyuncs.com/compatible-mode/v1/chat/completions";
     if (!http->Open("POST", endpoint.c_str()) || canceled()) {
+        ESP_LOGE("call_cloud", "summary_request open_failed canceled=%d", canceled());
         http->Close();
         return {};
     }
     const auto status = http->GetStatusCode();
     if (!status || *status != 200) {
+        ESP_LOGE("call_cloud", "summary_request http_status=%d", status ? *status : 0);
         http->Close();
         return {};
     }
@@ -325,8 +331,15 @@ std::string SummaryRequest(const std::string& text, const AliyunRealtimeConfig& 
     auto* json = cJSON_Parse(response.c_str());
     const auto* choices = cJSON_GetObjectItem(json, "choices");
     const auto* message = cJSON_GetObjectItem(cJSON_GetArrayItem(choices, 0), "message");
-    std::string summary = Str(message, "content");
+    const auto* choice = cJSON_GetArrayItem(choices, 0);
+    // A token-limited prefix is not a completed summary. Never substitute the
+    // beginning of the transcript when the model fails or returns empty text.
+    std::string summary =
+        !strcmp(Str(choice, "finish_reason"), "stop") ? Str(message, "content") : "";
     cJSON_Delete(json);
+    ESP_LOGI("call_cloud", "summary_response model=%s success=%d output_bytes=%u elapsed_ms=%lu",
+             kCallSummaryModel, !summary.empty(), unsigned(summary.size()),
+             (unsigned long)((esp_timer_get_time() - started) / 1000));
     return summary;
 }
 }  // namespace

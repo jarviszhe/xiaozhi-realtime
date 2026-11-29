@@ -31,6 +31,8 @@ constexpr char kTag[] = "call_records";
 // Text has its own small bound; increasing PCM capacity must not multiply it.
 constexpr size_t kPcmSlots = 1024, kTextSlots = 64, kIndexSize = 18;
 constexpr uint64_t kReserveBytes = 2 * 1024 * 1024;
+constexpr uint64_t kRecycleLowBytes = 4 * 1024 * 1024, kRecycleTargetBytes = 8 * 1024 * 1024;
+constexpr unsigned kRecycleBatch = 8, kBundleFiles = 128;
 // Keep the storage identity through a short control reconnect. This does not
 // extend the phone/media lease or declare the interrupted speech successful.
 constexpr int64_t kRecordStateGraceUs = 30000000;
@@ -102,6 +104,10 @@ cJSON* InfoJson(const CallRecordInfo& r) {
                                 r.first_media_ms[t]);
         cJSON_AddNumberToObject(j, t ? "assistant_captured_samples" : "caller_captured_samples",
                                 r.captured_samples[t]);
+        cJSON_AddNumberToObject(j, t ? "assistant_last_media_end_ms" : "caller_last_media_end_ms",
+                                r.last_media_end_ms[t]);
+        cJSON_AddNumberToObject(j, t ? "assistant_missing_tail_ms" : "caller_missing_tail_ms",
+                                r.missing_tail_ms[t]);
         if (r.gap_details_available) {
             cJSON_AddNumberToObject(j, t ? "assistant_gap_samples" : "caller_gap_samples",
                                     r.track_gap_samples[t]);
@@ -124,6 +130,14 @@ cJSON* InfoJson(const CallRecordInfo& r) {
     cJSON_AddBoolToObject(j, "audio_available", r.audio_available);
     cJSON_AddNumberToObject(j, "dropped_frames", r.dropped_frames);
     cJSON_AddNumberToObject(j, "gap_samples", r.gap_samples);
+    if (r.audio_tap_version) {
+        cJSON_AddNumberToObject(j, "audio_tap_version", r.audio_tap_version);
+        cJSON_AddStringToObject(j, "caller_audio_source",
+                                "received_gateway_pcm_after_transport_decode");
+        cJSON_AddStringToObject(j, "assistant_audio_source",
+                                "sent_gateway_pcm_after_transport_decode");
+        cJSON_AddStringToObject(j, "audio_timeline", "hfap_sequence_with_actual_missing_packets");
+    }
     cJSON_AddNumberToObject(j, "text_drops", r.text_drops);
     cJSON_AddNumberToObject(j, "queue_peak", r.queue_peak);
     cJSON_AddNumberToObject(j, "max_write_ms", r.max_write_ms);
@@ -131,6 +145,7 @@ cJSON* InfoJson(const CallRecordInfo& r) {
     cJSON_AddNumberToObject(j, "max_drain_gap_ms", r.max_drain_gap_ms);
     cJSON_AddStringToObject(j, "summary", r.summary);
     cJSON_AddStringToObject(j, "summary_state", r.summary_state);
+    cJSON_AddStringToObject(j, "summary_model", r.summary_model);
     cJSON_AddStringToObject(j, "transcription_state", r.transcription_state);
     return j;
 }
@@ -145,6 +160,10 @@ bool ReadInfo(const std::string& path, CallRecordInfo& r) {
         r.first_media_ms[t] = Number(j, t ? "assistant_first_media_ms" : "caller_first_media_ms");
         r.captured_samples[t] =
             Number(j, t ? "assistant_captured_samples" : "caller_captured_samples");
+        r.last_media_end_ms[t] =
+            Number(j, t ? "assistant_last_media_end_ms" : "caller_last_media_end_ms");
+        r.missing_tail_ms[t] =
+            Number(j, t ? "assistant_missing_tail_ms" : "caller_missing_tail_ms");
         r.track_gap_samples[t] = Number(j, t ? "assistant_gap_samples" : "caller_gap_samples");
         r.track_gap_events[t] = Number(j, t ? "assistant_gap_events" : "caller_gap_events");
         r.track_max_gap_samples[t] =
@@ -155,6 +174,7 @@ bool ReadInfo(const std::string& path, CallRecordInfo& r) {
     Copy(r.error, String(j, "error"));
     Copy(r.summary, String(j, "summary"));
     Copy(r.summary_state, String(j, "summary_state"));
+    Copy(r.summary_model, String(j, "summary_model"));
     Copy(r.transcription_state, String(j, "transcription_state"));
     Copy(r.answer_mode, String(j, "answer_mode"));
     r.started_at = Number(j, "started_at");
@@ -163,6 +183,7 @@ bool ReadInfo(const std::string& path, CallRecordInfo& r) {
     r.takeover_ms = Number(j, "takeover_ms");
     r.dropped_frames = Number(j, "dropped_frames");
     r.gap_samples = Number(j, "gap_samples");
+    r.audio_tap_version = Number(j, "audio_tap_version");
     r.text_drops = Number(j, "text_drops");
     r.queue_peak = Number(j, "queue_peak");
     r.max_write_ms = Number(j, "max_write_ms");
@@ -206,7 +227,7 @@ struct CallRecords::Impl {
         };
     };
     enum class Request { None, Page, Detail, Play, Remount, Delete };
-    std::mutex mutex, queue_mutex;
+    std::mutex mutex, queue_mutex, file_mutex;
     CallRecordView view;
     Event* queue = nullptr;
     size_t head = 0, count = 0;
@@ -229,9 +250,17 @@ struct CallRecords::Impl {
     uint64_t written[2]{};
     char last_partial[2][1536]{};
     FILE* playback_files[2]{};
+    // Impl itself lives in PSRAM. Reuse these read-ahead buffers rather than
+    // allocating stdio buffers from scarce internal SRAM on every replay.
+    char playback_buffers[2][8192]{};
+    char playback_id[18]{};
     uint64_t playback_samples = 0, playback_position = 0;
-    int64_t playback_next_us = 0;
     std::atomic<uint32_t> playback_generation{0};
+    std::atomic<uint32_t> playback_ready{0}, playback_progress_id{0}, playback_output_ms{0};
+    std::atomic<int64_t> playback_last_output_us{0};
+    std::atomic<uint32_t> playback_max_gap_ms{0}, playback_stalls{0};
+    uint32_t playback_read_max_ms = 0;
+    bool playback_wait_reset = false, playback_paused = false;
     Event event{};
     AliyunRealtimeConfig cloud_config;
     std::atomic<bool> post_running{false}, post_cancel{false};
@@ -239,6 +268,8 @@ struct CallRecords::Impl {
     CallRecordCloudResult post_result;
     char post_id[18]{};
     uint32_t post_scan_offset = 0;
+    int64_t space_check_us = 0;
+    bool reclaiming = false;
 
     std::string Path(const char* id, const char* file) const {
         return base + "/" + id + "/" + file;
@@ -248,6 +279,7 @@ struct CallRecords::Impl {
         view.mounted = mounted;
         view.total = total;
         view.save = current.save;
+        view.circular_enabled = true;
         ++view.revision;
     }
     void Failure(const char* reason) {
@@ -257,16 +289,234 @@ struct CallRecords::Impl {
         ESP_LOGE(kTag, "write_failed id=%s reason=%s errno=%d", current.id, reason, errno);
         Publish();
     }
-    void Space() {
+    bool Space() {
         uint64_t capacity = 0, available = 0;
         if (mounted && esp_vfs_fat_info("/sdcard", &capacity, &available) != ESP_OK) {
             std::lock_guard<std::mutex> lock(mutex);
             Copy(view.storage_error, "storage_read_failed");
-            return;
+            view.free_bytes = 0;
+            return false;
         }
         std::lock_guard<std::mutex> lock(mutex);
         view.total_bytes = capacity;
         view.free_bytes = available;
+        if (!strcmp(view.storage_error, "storage_read_failed"))
+            view.storage_error[0] = 0;
+        return mounted;
+    }
+    bool Protected(const char* id) const {
+        return (active && !strcmp(current.id, id)) || (post_running && !strcmp(post_id, id)) ||
+               (playback_id[0] && !strcmp(playback_id, id));
+    }
+    // FatFS has no symlinks. Reject them on host filesystems as well.
+    static bool EntryStat(const char* path, struct stat* st) {
+#if defined(__unix__) || defined(__APPLE__)
+        return lstat(path, st) == 0;
+#else
+        return stat(path, st) == 0;
+#endif
+    }
+    const char* CheckBundle(const std::string& path) {
+        struct stat st{};
+        if (!EntryStat(path.c_str(), &st) || !S_ISDIR(st.st_mode))
+            return "directory_read_failed";
+        DIR* dir = opendir(path.c_str());
+        if (!dir)
+            return "directory_read_failed";
+        const char* error = nullptr;
+        unsigned files = 0;
+        while (auto* entry = readdir(dir)) {
+            if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+                continue;
+            if (++files > kBundleFiles || !EntryStat((path + "/" + entry->d_name).c_str(), &st) ||
+                !S_ISREG(st.st_mode)) {
+                error = "unexpected_directory_entry";
+                break;
+            }
+        }
+        closedir(dir);
+        return error;
+    }
+    const char* PurgeBundle(const std::string& path) {
+        if (auto* error = CheckBundle(path))
+            return error;
+        DIR* dir = opendir(path.c_str());
+        if (!dir)
+            return "staged_read_failed";
+        const char* error = nullptr;
+        while (auto* entry = readdir(dir)) {
+            if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+                continue;
+            if (unlink((path + "/" + entry->d_name).c_str())) {
+                error = "unlink_failed";
+                break;
+            }
+        }
+        closedir(dir);
+        if (!error && rmdir(path.c_str()))
+            error = "directory_remove_failed";
+        return error;
+    }
+    // Resume tombstones before rebuilding the index, even if the card is full.
+    // A deleted-* directory can never be interpreted as a recording again.
+    const char* PurgeTombstones() {
+        DIR* dir = opendir(base.c_str());
+        if (!dir)
+            return "directory_read_failed";
+        const char* error = nullptr;
+        unsigned n = 0;
+        while (auto* entry = readdir(dir)) {
+            if (strncmp(entry->d_name, "deleted-", 8) || !call_record::ValidId(entry->d_name + 8))
+                continue;
+            struct stat st{};
+            if (Protected(entry->d_name + 8) ||
+                EntryStat((base + "/" + (entry->d_name + 8)).c_str(), &st)) {
+                error = "staged_conflict";
+                continue;
+            }
+            if (++n > kRecycleBatch)
+                break;
+            if (auto* failure = PurgeBundle(base + "/" + entry->d_name))
+                error = failure;
+        }
+        closedir(dir);
+        return error;
+    }
+    void IndexChanged(const char* removed = nullptr) {
+        post_scan_offset = 0;
+        std::lock_guard<std::mutex> lock(mutex);
+        ++view.index_generation;
+        if (removed && !strcmp(view.detail.id, removed)) {
+            view.detail = {};
+            Copy(view.detail.error, "record_recycled");
+            view.transcript[0] = 0;
+            view.transcript_offset = view.transcript_next = view.transcript_previous = 0;
+            view.transcript_more = false;
+            view.playback_ms = view.playback_duration_ms = 0;
+        }
+    }
+    // Caller holds file_mutex. Never use Recover while recording: it repairs
+    // Recording metadata and would corrupt the currently open call's identity.
+    const char* RemoveBundle(const char* id) {
+        if (Protected(id))
+            return "record_in_use";
+        const auto source = base + "/" + id, trash = base + "/deleted-" + id;
+        struct stat st{};
+        const bool staged = EntryStat(trash.c_str(), &st);
+        if (staged && EntryStat(source.c_str(), &st))
+            return "staged_conflict";
+        if (!staged) {
+            CallRecordInfo info;
+            if (!ReadInfo(Path(id, "meta.json"), info) || strcmp(info.id, id) ||
+                info.save == CallSaveState::Recording || info.save == CallSaveState::Saving ||
+                info.save == CallSaveState::Unavailable)
+                return "not_finalized";
+        }
+        if (auto* error = CheckBundle(staged ? trash : source))
+            return error;
+        // Build an index replacement first. The old committed index remains valid
+        // until staging succeeds; a failed commit attempts to restore the bundle.
+        FILE* old = fopen((base + "/index.bin").c_str(), "rb");
+        FILE* next = fopen((base + "/index.new").c_str(), "wb");
+        bool ok = next && (old || !total);
+        uint32_t kept = 0;
+        char entry[kIndexSize]{};
+        for (uint32_t i = 0; ok && i < total; ++i) {
+            ok = fread(entry, 1, sizeof(entry), old) == sizeof(entry) && !entry[17] &&
+                 call_record::ValidId(entry);
+            if (ok && strcmp(entry, id)) {
+                ok = fwrite(entry, 1, sizeof(entry), next) == sizeof(entry);
+                ++kept;
+            }
+        }
+        if (old)
+            fclose(old);
+        if (next) {
+            ok &= Sync(next);
+            ok &= fclose(next) == 0;
+        }
+        if (!ok)
+            return "index_write_failed";
+        if (!staged && rename(source.c_str(), trash.c_str()))
+            return "stage_failed";
+        if (!call_record::CommitFile((base + "/index.new").c_str(),
+                                     (base + "/index.bin").c_str())) {
+            if (!staged && rename(trash.c_str(), source.c_str())) {
+                mounted = false;
+                std::lock_guard<std::mutex> lock(mutex);
+                Copy(view.storage_error, "index_recovery_required");
+            }
+            return "index_commit_failed";
+        }
+        total = kept;
+        IndexChanged(id);
+        return PurgeBundle(trash);
+    }
+    // Bounded work on the storage task. Capture remains a lock-free PSRAM queue.
+    // Refresh actual FAT free space after each bundle; never trust estimated sizes.
+    bool EnsureSpace(uint64_t extra = 0) {
+        space_check_us = esp_timer_get_time();
+        if (!Space())
+            return false;
+        const uint64_t hard = kReserveBytes + extra;
+        if (view.free_bytes < std::max(kRecycleLowBytes, hard))
+            reclaiming = true;
+        if (!reclaiming)
+            return true;
+        std::unique_lock<std::mutex> files(file_mutex, std::try_to_lock);
+        if (!files.owns_lock())
+            return view.free_bytes >= hard;
+        const auto start = esp_timer_get_time();
+        const char* error = PurgeTombstones();
+        if (!Space())
+            return false;
+        const uint64_t target = std::max(kRecycleTargetBytes, hard);
+        unsigned removed = 0;
+        // Offset total-1 is oldest. On removal total shrinks and the next oldest
+        // has the same offset; skipped protected/invalid records are never retried
+        // in this pass. No list proportional to card contents is allocated.
+        uint32_t offset = total;
+        while (mounted && view.free_bytes < target && offset && removed < kRecycleBatch &&
+               esp_timer_get_time() - start < 250000) {
+            CallRecordInfo record;
+            if (!Indexed(--offset, record) || Protected(record.id))
+                continue;
+            const uint32_t before = total;
+            const char* failure = RemoveBundle(record.id);
+            if (failure) {
+                error = failure;
+            } else {
+                ++removed;
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    ++view.recycled_records;
+                    Copy(view.last_recycled_id, record.id);
+                }
+                ESP_LOGI(kTag, "recycled id=%s", record.id);
+            }
+            // A failed purge may still have committed removal from the index.
+            if (total != before)
+                offset = std::min(offset, total);
+            if (!Space())
+                return false;
+            if (active)
+                DrainAudio();
+        }
+        reclaiming = view.free_bytes < target;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            Copy(view.recycle_error, !reclaiming ? ""
+                                     : error     ? error
+                                     : offset    ? "recycle_pending"
+                                                 : "no_recyclable_records");
+            view.recycle_max_ms =
+                std::max<uint32_t>(view.recycle_max_ms, (esp_timer_get_time() - start) / 1000);
+        }
+        if (removed) {
+            LoadPage(0);
+            Publish();
+        }
+        return mounted && view.free_bytes >= hard;
     }
     void DeleteRecord(const char* id) {
         if (!call_record::ValidId(id)) {
@@ -282,81 +532,20 @@ struct CallRecords::Impl {
             (phone.phase != PHONE_IDLE && phone.phase != PHONE_ENDED) ||
             Application::GetInstance().GetDeviceState() != kDeviceStateIdle)
             error = "busy_or_unavailable";
-        const auto source = base + "/" + id;
-        const auto trash = base + "/deleted-" + id;
-        struct stat st{};
-        bool staged = !error && stat(trash.c_str(), &st) == 0;
-        if (!error && staged && !S_ISDIR(st.st_mode))
-            error = "invalid_staged_directory";
-        if (!error && staged && stat(source.c_str(), &st) == 0)
-            error = "staged_conflict";
-        if (!error && !staged) {
-            CallRecordInfo info;
-            if (!ReadInfo(Path(id, "meta.json"), info) || strcmp(info.id, id) ||
-                info.save == CallSaveState::Recording || info.save == CallSaveState::Saving)
-                error = "not_finalized";
-        }
-        // Never recurse or follow nested directories. The exact, validated ID
-        // names one record; unrelated files and recording directories stay put.
-        DIR* dir = error ? nullptr : opendir((staged ? trash : source).c_str());
-        if (!error && !dir)
-            error = "directory_read_failed";
-        if (dir) {
-            while (auto* entry = readdir(dir)) {
-                if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
-                    continue;
-                const auto file = (staged ? trash : source) + "/" + entry->d_name;
-                if (stat(file.c_str(), &st) || !S_ISREG(st.st_mode)) {
-                    error = "unexpected_directory_entry";
-                    break;
-                }
-            }
-            closedir(dir);
-        }
-        // An interrupted deletion stays outside the valid-ID namespace. Mount
-        // cannot revive half-deleted audio as a playable call; retry the same ID.
-        if (!error && !staged && rename(source.c_str(), trash.c_str()))
-            error = "stage_failed";
-        if (!error) {
-            Recover();
-            post_scan_offset = 0;
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                if (!strcmp(view.detail.id, id)) {
-                    view.detail = {};
-                    view.transcript[0] = 0;
-                    view.transcript_offset = view.transcript_next = view.transcript_previous = 0;
-                    view.transcript_more = false;
-                    view.playback_ms = view.playback_duration_ms = 0;
-                }
-            }
-            LoadPage(0);
-            dir = opendir(trash.c_str());
-            if (!dir)
-                error = "staged_read_failed";
-            if (dir) {
-                while (auto* entry = readdir(dir)) {
-                    if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
-                        continue;
-                    if (unlink((trash + "/" + entry->d_name).c_str())) {
-                        error = "unlink_failed";
-                        break;
-                    }
-                }
-                closedir(dir);
-            }
-            if (!error && rmdir(trash.c_str()))
-                error = "directory_remove_failed";
-            if (!mounted && !error)
-                error = "index_recovery_failed";
-            Space();
-            Publish();
-        }
+        std::unique_lock<std::mutex> files(file_mutex, std::try_to_lock);
+        if (!error && !files.owns_lock())
+            error = "record_in_use";
+        if (!error)
+            error = RemoveBundle(id);
+        LoadPage(0);
+        Space();
+        Publish();
         printf("RECORDS_DELETE id=%s success=%d error=%s\n", id, !error, error ? error : "none");
     }
     void Mount() {
         if (active || post_running)
             return;
+        std::lock_guard<std::mutex> files(file_mutex);
         ClosePlayback();
         if (mounted)
             Board::GetInstance().UnmountCallStorage();
@@ -375,6 +564,11 @@ struct CallRecords::Impl {
             Copy(view.storage_error, error.c_str());
         }
         if (mounted) {
+            const char* cleanup_error = PurgeTombstones();
+            if (cleanup_error) {
+                std::lock_guard<std::mutex> lock(mutex);
+                Copy(view.recycle_error, cleanup_error);
+            }
             Recover();
             Space();
             current.save = mounted ? CallSaveState::Ready : CallSaveState::Unavailable;
@@ -455,6 +649,11 @@ struct CallRecords::Impl {
                 r.audio_available = audio && largest > 0;
                 ok = WriteJson(Path(next, "meta.json"), InfoJson(r));
             }
+            if (r.save == CallSaveState::Failed && !r.audio_available &&
+                !strcmp(r.summary_state, "pending")) {
+                Copy(r.summary_state, "failed");
+                ok &= WriteJson(Path(next, "meta.json"), InfoJson(r));
+            }
             char entry[kIndexSize]{};
             memcpy(entry, next, 17);
             ok &= fwrite(entry, 1, kIndexSize, index) == kIndexSize;
@@ -471,6 +670,7 @@ struct CallRecords::Impl {
             std::lock_guard<std::mutex> lock(mutex);
             Copy(view.storage_error, "index_recovery_failed");
         }
+        IndexChanged();
     }
     bool Indexed(uint32_t offset, CallRecordInfo& result) {
         if (offset >= total)
@@ -483,7 +683,7 @@ struct CallRecords::Impl {
             fclose(f);
         if (!ok)
             return false;
-        if (!ReadInfo(Path(id, "meta.json"), result)) {
+        if (!ReadInfo(Path(id, "meta.json"), result) || strcmp(result.id, id)) {
             result = {};
             Copy(result.id, id);
             Copy(result.error, "metadata_read_failed");
@@ -626,6 +826,7 @@ struct CallRecords::Impl {
         last_drain_us = 0;
         call_id = p.call_id;
         current.call_id = p.call_id;
+        current.audio_tap_version = 1;
         active = true;
         state_interrupted = false;
         began_us = esp_timer_get_time() - int64_t(duration) * 1000;
@@ -643,9 +844,8 @@ struct CallRecords::Impl {
             Failure("storage_unavailable");
             return;
         }
-        Space();
-        if (view.free_bytes < kReserveBytes) {
-            Failure("storage_full");
+        if (!EnsureSpace()) {
+            Failure(view.storage_error[0] ? "storage_read_failed" : "storage_full");
             return;
         }
         if (mkdir((base + "/" + current.id).c_str(), 0775)) {
@@ -671,9 +871,10 @@ struct CallRecords::Impl {
         const bool indexed = f && fwrite(current.id, 1, kIndexSize, f) == kIndexSize && Sync(f);
         if (f)
             fclose(f);
-        if (indexed)
+        if (indexed) {
             ++total;
-        else
+            IndexChanged();
+        } else
             Failure("index_write_failed");
         if (!++next_token)
             ++next_token;
@@ -712,6 +913,11 @@ struct CallRecords::Impl {
                 ++current.track_gap_events[e.type];
                 current.track_max_gap_samples[e.type] =
                     std::max(current.track_max_gap_samples[e.type], missing);
+                ESP_LOGW(kTag,
+                         "media_gap id=%s track=%u at_ms=%llu gap_ms=%lu clock=%s captured_ms=%lu",
+                         current.id, unsigned(e.type), (unsigned long long)(written[e.type] / 16),
+                         (unsigned long)(missing / 16),
+                         e.position == UINT64_MAX ? "arrival" : "sequence", (unsigned long)e.ms);
             }
             const auto write_begin = esp_timer_get_time();
             const bool ok = Pad(e.type, start) && start + e.samples <= call_record::kMaxSamples &&
@@ -724,6 +930,8 @@ struct CallRecords::Impl {
             }
             written[e.type] += e.samples;
             current.captured_samples[e.type] += e.samples;
+            current.last_media_end_ms[e.type] =
+                std::max(current.last_media_end_ms[e.type], e.ms + e.samples / 16);
         } else {
             if (!texts)
                 return;
@@ -779,6 +987,8 @@ struct CallRecords::Impl {
     }
     void Flush() {
         const auto sync_begin = esp_timer_get_time();
+        if (current.save != CallSaveState::Failed && !EnsureSpace())
+            Failure(view.storage_error[0] ? "storage_read_failed" : "storage_full");
         current.duration_ms = std::max<int64_t>(0, (esp_timer_get_time() - began_us) / 1000);
         current.dropped_frames = dropped.load();
         current.text_drops = text_drops.load();
@@ -788,8 +998,6 @@ struct CallRecords::Impl {
         if (!WriteJson(Path(current.id, "meta.json"), InfoJson(current)))
             Failure("metadata_write_failed");
         Space();
-        if (view.free_bytes < kReserveBytes && current.save != CallSaveState::Failed)
-            Failure("storage_full");
         current.max_sync_ms =
             std::max<uint32_t>(current.max_sync_ms, (esp_timer_get_time() - sync_begin) / 1000);
         ESP_LOGI(kTag,
@@ -817,7 +1025,11 @@ struct CallRecords::Impl {
         if (ok) {
             const uint64_t target =
                 std::max<uint64_t>(uint64_t(duration) * 16, std::max(written[0], written[1]));
-            ok = Pad(0, target) && Pad(1, target) && Header(0) && Header(1) && Sync(texts);
+            const uint64_t extra = (target - written[0] + target - written[1]) * 2;
+            ok = EnsureSpace(extra) && Pad(0, target) && Pad(1, target) && Header(0) && Header(1) &&
+                 Sync(texts);
+            if (!ok && !current.error[0] && view.free_bytes < kReserveBytes + extra)
+                Copy(current.error, "storage_full");
         }
         for (auto& f : tracks)
             if (f) {
@@ -832,16 +1044,27 @@ struct CallRecords::Impl {
         current.text_drops = text_drops.load();
         current.queue_peak = queue_peak.load();
         current.audio_available = ok && written[0] && written[1];
+        // Final padding makes equal-length WAVs, not evidence of captured media.
+        // Allow a one-second teardown tail; longer absence must remain visible.
+        for (unsigned t = 0; t < 2; ++t)
+            current.missing_tail_ms[t] = duration > current.last_media_end_ms[t]
+                                             ? duration - current.last_media_end_ms[t]
+                                             : 0;
+        const bool ended_early =
+            current.missing_tail_ms[0] > 1000 || current.missing_tail_ms[1] > 1000;
+        if (!current.audio_available)
+            Copy(current.summary_state, "failed");
         if (!ok)
             current.save = CallSaveState::Failed;
         else if (interrupted || current.dropped_frames || current.text_drops ||
                  current.gap_samples > 3200 || !current.captured_samples[0] ||
-                 !current.captured_samples[1]) {
+                 !current.captured_samples[1] || ended_early) {
             current.save = CallSaveState::Incomplete;
             if (!current.error[0])
                 Copy(current.error, interrupted ? "call_state_lost"
                                     : !current.captured_samples[0] || !current.captured_samples[1]
                                         ? "missing_media"
+                                    : ended_early        ? "media_ended_early"
                                     : current.text_drops ? "transcript_drops"
                                                          : "audio_gaps");
         } else
@@ -904,6 +1127,9 @@ struct CallRecords::Impl {
         }
     }
     void Postprocess() {
+        // Defer SD scans, metadata commits and new cloud work until replay ends.
+        if (playback_files[0] || playback_files[1])
+            return;
         CallRecordCloudResult result;
         char id[18]{};
         bool ready = false;
@@ -928,16 +1154,22 @@ struct CallRecords::Impl {
                 Copy(record.summary_state, result.summary_complete ? "complete"
                                            : result.canceled       ? "pending"
                                                                    : "failed");
-                if (result.summary_complete)
+                if (result.summary_complete) {
                     Copy(record.summary, result.summary.c_str());
+                    Copy(record.summary_model, kCallSummaryModel);
+                }
                 if (!result.error.empty() && !result.canceled && !record.error[0])
                     Copy(record.error, result.error.c_str());
-                if (!WriteJson(Path(id, "meta.json"), InfoJson(record)))
+                const bool committed = WriteJson(Path(id, "meta.json"), InfoJson(record));
+                if (!committed)
                     ESP_LOGE(kTag, "postprocess metadata_commit_failed id=%s", id);
                 uint32_t offset, transcript_offset;
                 bool showing;
                 {
                     std::lock_guard<std::mutex> lock(mutex);
+                    view.updated_record = committed ? record : CallRecordInfo{};
+                    if (!committed)
+                        Copy(view.storage_error, "metadata_commit_failed");
                     offset = view.offset;
                     transcript_offset = view.transcript_offset;
                     showing = !strcmp(view.detail.id, id);
@@ -995,6 +1227,8 @@ struct CallRecords::Impl {
     }
     void ClosePlayback() {
         const auto generation = ++playback_generation;
+        playback_progress_id = 0;
+        playback_seek = -1;
         bool had = false;
         for (auto& file : playback_files)
             if (file) {
@@ -1004,6 +1238,7 @@ struct CallRecords::Impl {
             }
         playback_stop = false;
         playback_pause = false;
+        playback_id[0] = 0;
         if (had)
             Application::GetInstance().Schedule([this, generation] {
                 phone_status_t phone{};
@@ -1024,6 +1259,12 @@ struct CallRecords::Impl {
             view.playback = CallPlaybackState::Stopped;
     }
     void OpenPlayback(const char* id) {
+        uint32_t initial_ms = 0;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (!strcmp(view.detail.id, id) && view.playback_ms < view.playback_duration_ms)
+                initial_ms = view.playback_ms;
+        }
         ClosePlayback();
         phone_status_t phone{};
         int64_t age;
@@ -1039,6 +1280,9 @@ struct CallRecords::Impl {
         uint64_t samples = 0;
         for (unsigned t = 0; t < 2 && ok; ++t) {
             playback_files[t] = fopen(Path(id, t ? "assistant.wav" : "caller.wav").c_str(), "rb");
+            if (playback_files[t])
+                setvbuf(playback_files[t], playback_buffers[t], _IOFBF,
+                        sizeof(playback_buffers[t]));
             uint8_t header[44];
             struct stat st{};
             FILE* f = playback_files[t];
@@ -1056,19 +1300,47 @@ struct CallRecords::Impl {
             return;
         }
         playback_samples = samples;
-        playback_position = 0;
-        playback_next_us = esp_timer_get_time() + 100000;
-        playback_seek = -1;
-        Application::GetInstance().Schedule([] {
+        Copy(playback_id, id);
+        playback_paused = false;
+        playback_max_gap_ms = playback_stalls = 0;
+        playback_read_max_ms = 0;
+        post_cancel = true;
+        ESP_LOGI(kTag, "playback_start id=%s rate=16000 samples=%llu", id,
+                 (unsigned long long)samples);
+        if (!ResetPlayback(initial_ms))
+            return;
+        std::lock_guard<std::mutex> lock(mutex);
+        view.playback = CallPlaybackState::Playing;
+        view.playback_duration_ms = samples / 16;
+        ++view.revision;
+    }
+    bool ResetPlayback(uint32_t ms) {
+        playback_position = std::min<uint64_t>(uint64_t(ms) * 16, playback_samples);
+        for (auto* f : playback_files)
+            if (fseek(f, 44 + playback_position * 2, SEEK_SET)) {
+                ClosePlayback();
+                std::lock_guard<std::mutex> lock(mutex);
+                view.playback = CallPlaybackState::Failed;
+                Copy(view.detail.error, "audio_seek_failed");
+                return false;
+            }
+        const uint32_t generation = ++playback_generation;
+        playback_progress_id = 0x80000000U | (generation & 0x7fffffffU);
+        playback_output_ms = playback_position / 16;
+        playback_last_output_us = 0;
+        playback_wait_reset = true;
+        playback_ready = 0;
+        Application::GetInstance().Schedule([this, generation] {
+            if (playback_generation != generation)
+                return;
             auto& audio = Application::GetInstance().GetAudioService();
             audio.EnableWakeWordDetection(false);
             audio.ResetDecoder();
+            playback_ready = generation;
         });
         std::lock_guard<std::mutex> lock(mutex);
-        view.playback = CallPlaybackState::Playing;
-        view.playback_ms = 0;
-        view.playback_duration_ms = samples / 16;
-        ++view.revision;
+        view.playback_ms = playback_output_ms;
+        return true;
     }
     void Playback() {
         if (playback_stop.exchange(false))
@@ -1077,65 +1349,92 @@ struct CallRecords::Impl {
             return;
         const int64_t seek = playback_seek.exchange(-1);
         if (seek >= 0) {
-            playback_position = std::min<uint64_t>(seek * 16, playback_samples);
-            for (auto* f : playback_files)
-                if (fseek(f, 44 + playback_position * 2, SEEK_SET)) {
-                    ClosePlayback();
-                    std::lock_guard<std::mutex> lock(mutex);
-                    view.playback = CallPlaybackState::Failed;
-                    Copy(view.detail.error, "audio_seek_failed");
-                    return;
-                }
-            Application::GetInstance().Schedule(
-                [] { Application::GetInstance().GetAudioService().ResetDecoder(); });
-            playback_next_us = esp_timer_get_time();
-            std::lock_guard<std::mutex> lock(mutex);
-            view.playback_ms = playback_position / 16;
+            if (!ResetPlayback(seek))
+                return;
+            ESP_LOGI(kTag, "playback_seek id=%s position_ms=%lu", playback_id,
+                     (unsigned long)playback_output_ms.load());
+        }
+        if (playback_pause != playback_paused) {
+            playback_paused = playback_pause;
+            // Discard read-ahead on pause and resume at the submitted output
+            // position, not the file cursor which may be a second ahead.
+            if (playback_paused && !ResetPlayback(playback_output_ms))
+                return;
+            playback_last_output_us = 0;
         }
         {
             std::lock_guard<std::mutex> lock(mutex);
             view.playback = playback_pause ? CallPlaybackState::Paused : CallPlaybackState::Playing;
+            view.playback_ms = playback_output_ms;
+            view.playback_max_gap_ms = playback_max_gap_ms;
+            view.playback_stalls = playback_stalls;
+            view.playback_read_max_ms = playback_read_max_ms;
         }
-        const auto now = esp_timer_get_time();
-        if (playback_pause || now < playback_next_us)
+        auto& audio = Application::GetInstance().GetAudioService();
+        if (playback_wait_reset) {
+            if (playback_ready != playback_generation || !audio.IsPlaybackIdle())
+                return;
+            playback_wait_reset = false;
+        }
+        if (playback_pause)
             return;
         if (playback_position >= playback_samples) {
-            if (Application::GetInstance().GetAudioService().IsPlaybackIdle())
+            if (audio.IsPlaybackIdle()) {
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    view.playback_ms = playback_samples / 16;
+                }
+                ESP_LOGI(kTag, "playback_end id=%s max_gap_ms=%lu stalls=%lu read_max_ms=%lu",
+                         playback_id, (unsigned long)playback_max_gap_ms.load(),
+                         (unsigned long)playback_stalls.load(),
+                         (unsigned long)playback_read_max_ms);
                 ClosePlayback();
+            }
             return;
         }
-        int16_t a[320]{}, b[320]{};
-        const size_t n = std::min<uint64_t>(320, playback_samples - playback_position);
-        bool ok = true;
-        for (unsigned t = 0; t < 2; ++t) {
-            const size_t got = fread(t ? b : a, 2, n, playback_files[t]);
-            ok &= got == n;
+        // Keep at most one second queued. Output consumption is the clock;
+        // delayed storage iterations refill in a bounded burst instead of
+        // permanently slowing playback to one frame per iteration.
+        for (unsigned frame = 0;
+             frame < 50 && playback_position < playback_samples &&
+             playback_position < uint64_t(playback_output_ms.load() + 1000) * 16;
+             ++frame) {
+            if (playback_stop || playback_pause || playback_seek >= 0)
+                break;
+            const auto read_begin = esp_timer_get_time();
+            int16_t a[320]{}, b[320]{};
+            const size_t n = std::min<uint64_t>(320, playback_samples - playback_position);
+            bool ok = true;
+            for (unsigned t = 0; t < 2; ++t) {
+                const size_t got = fread(t ? b : a, 2, n, playback_files[t]);
+                ok &= got == n;
+            }
+            if (!ok) {
+                ClosePlayback();
+                std::lock_guard<std::mutex> lock(mutex);
+                view.playback = CallPlaybackState::Failed;
+                Copy(view.detail.error, "audio_read_failed");
+                return;
+            }
+            auto packet = std::make_unique<AudioStreamPacket>();
+            packet->pcm = true;
+            packet->sample_rate = 16000;
+            packet->frame_duration = 20;
+            packet->playback_id = playback_progress_id;
+            packet->media_position_ms = playback_position / 16;
+            packet->payload.resize(n * 2);
+            auto* out = reinterpret_cast<int16_t*>(packet->payload.data());
+            for (size_t i = 0; i < n; ++i)
+                out[i] = call_record::Mix(a[i], b[i]);
+            playback_read_max_ms = std::max<uint32_t>(playback_read_max_ms,
+                                                      (esp_timer_get_time() - read_begin) / 1000);
+            if (!audio.PushPacketToDecodeQueue(std::move(packet))) {
+                for (auto* f : playback_files)
+                    fseek(f, -long(n * 2), SEEK_CUR);
+                return;
+            }
+            playback_position += n;
         }
-        if (!ok) {
-            ClosePlayback();
-            std::lock_guard<std::mutex> lock(mutex);
-            view.playback = CallPlaybackState::Failed;
-            Copy(view.detail.error, "audio_read_failed");
-            return;
-        }
-        auto packet = std::make_unique<AudioStreamPacket>();
-        packet->pcm = true;
-        packet->sample_rate = 16000;
-        packet->frame_duration = 20;
-        packet->payload.resize(n * 2);
-        auto* out = reinterpret_cast<int16_t*>(packet->payload.data());
-        for (size_t i = 0; i < n; ++i)
-            out[i] = call_record::Mix(a[i], b[i]);
-        if (!Application::GetInstance().GetAudioService().PushPacketToDecodeQueue(
-                std::move(packet))) {
-            for (auto* f : playback_files)
-                fseek(f, -long(n * 2), SEEK_CUR);
-            return;
-        }
-        playback_position += n;
-        playback_next_us = std::max(playback_next_us + 20000, now + 10000);
-        std::lock_guard<std::mutex> lock(mutex);
-        view.playback_ms = playback_position / 16;
     }
     void Run() {
         Mount();
@@ -1163,6 +1462,13 @@ struct CallRecords::Impl {
             else if (r == Request::Delete)
                 DeleteRecord(id);
             Playback();
+            // Playback deadlines take precedence over idle maintenance. During a
+            // call Flush performs the same check every two seconds.
+            if (!active && !playback_files[0] && !playback_files[1] && mounted &&
+                esp_timer_get_time() - space_check_us >= 2000000) {
+                EnsureSpace();
+                Publish();
+            }
             Postprocess();
             vTaskDelay(pdMS_TO_TICKS(10));
         }
@@ -1307,17 +1613,40 @@ void CallRecords::Pause() {
 #if CONFIG_PHONE_RECORDS
     if (impl_) {
         impl_->playback_pause = !impl_->playback_pause.load();
-        if (impl_->playback_pause)
-            Application::GetInstance().Schedule(
-                [] { Application::GetInstance().GetAudioService().ResetDecoder(); });
     }
 #endif
 }
 void CallRecords::Seek(uint32_t ms) {
 #if CONFIG_PHONE_RECORDS
-    if (impl_)
-        impl_->playback_seek = ms;
+    if (impl_) {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        ms = std::min(ms, impl_->view.playback_duration_ms);
+        if (impl_->view.playback == CallPlaybackState::Playing ||
+            impl_->view.playback == CallPlaybackState::Paused)
+            impl_->playback_seek = ms;
+        else
+            impl_->view.playback_ms = ms;
+    }
 #endif
+}
+bool CallRecords::OnPlaybackProgress(uint32_t id, uint32_t ms) {
+    if (!(id & 0x80000000U))
+        return false;
+#if CONFIG_PHONE_RECORDS
+    auto* p = impl_;
+    if (p && id == p->playback_progress_id.load()) {
+        const auto now = esp_timer_get_time();
+        const auto previous = p->playback_last_output_us.exchange(now);
+        if (previous) {
+            const uint32_t gap = std::max<int64_t>(0, now - previous) / 1000;
+            p->playback_max_gap_ms = std::max(p->playback_max_gap_ms.load(), gap);
+            if (gap > 60)
+                ++p->playback_stalls;
+        }
+        p->playback_output_ms = ms;
+    }
+#endif
+    return true;
 }
 void CallRecords::StopPlayback() {
 #if CONFIG_PHONE_RECORDS
@@ -1368,10 +1697,21 @@ bool CallRecords::Command(const char* line) {
         cJSON_AddNumberToObject(j, "free_bytes", double(state->free_bytes));
         cJSON_AddNumberToObject(j, "total_bytes", double(state->total_bytes));
         cJSON_AddStringToObject(j, "error", state->storage_error);
+        cJSON_AddBoolToObject(j, "circular_enabled", state->circular_enabled);
+        cJSON_AddNumberToObject(j, "index_generation", state->index_generation);
+        cJSON_AddNumberToObject(j, "recycled_records", state->recycled_records);
+        cJSON_AddNumberToObject(j, "recycle_max_ms", state->recycle_max_ms);
+        cJSON_AddStringToObject(j, "last_recycled_id", state->last_recycled_id);
+        cJSON_AddStringToObject(j, "recycle_error", state->recycle_error);
+        cJSON_AddNumberToObject(j, "recycle_low_bytes", double(kRecycleLowBytes));
+        cJSON_AddNumberToObject(j, "recycle_target_bytes", double(kRecycleTargetBytes));
         cJSON_AddStringToObject(j, "save", SaveName(state->save));
         cJSON_AddNumberToObject(j, "playback", unsigned(state->playback));
         cJSON_AddNumberToObject(j, "position_ms", state->playback_ms);
         cJSON_AddNumberToObject(j, "playback_duration_ms", state->playback_duration_ms);
+        cJSON_AddNumberToObject(j, "playback_max_gap_ms", state->playback_max_gap_ms);
+        cJSON_AddNumberToObject(j, "playback_stalls", state->playback_stalls);
+        cJSON_AddNumberToObject(j, "playback_read_max_ms", state->playback_read_max_ms);
         cJSON_AddBoolToObject(j, "loading", state->loading);
         cJSON_AddNumberToObject(j, "offset", state->offset);
         cJSON_AddNumberToObject(j, "transcript_offset", state->transcript_offset);
@@ -1417,6 +1757,9 @@ bool CallRecords::ReadFile(const char* id, const char* name, uint64_t offset, vo
         match |= !strcmp(n, name);
     if (!match)
         return false;
+    // Export chunks and rename/unlink cannot race. The media producer never
+    // acquires this mutex; a busy export defers automatic cleanup.
+    std::lock_guard<std::mutex> files(impl_->file_mutex);
     CallRecordInfo r;
     if (!ReadInfo(impl_->Path(id, "meta.json"), r) || r.save == CallSaveState::Recording ||
         r.save == CallSaveState::Saving)

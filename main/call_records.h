@@ -21,6 +21,7 @@ struct CallRecordInfo {
     char summary[768]{};
     char error[80]{};
     char summary_state[24]{};
+    char summary_model[32]{};
     char transcription_state[32]{};
     char answer_mode[24]{};
     int64_t started_at = 0, ended_at = 0;
@@ -29,7 +30,9 @@ struct CallRecordInfo {
     uint32_t text_drops = 0, queue_peak = 0;
     uint32_t max_write_ms = 0, max_sync_ms = 0, max_drain_gap_ms = 0;
     uint32_t call_id = 0;
+    uint32_t audio_tap_version = 0;
     uint32_t first_media_ms[2]{}, captured_samples[2]{};
+    uint32_t last_media_end_ms[2]{}, missing_tail_ms[2]{};
     // Excludes the initial media wait and final padding, like gap_samples.
     // Old records only have the combined total; do not interpret absent detail as zero loss.
     uint32_t track_gap_samples[2]{}, track_gap_events[2]{}, track_max_gap_samples[2]{};
@@ -42,14 +45,19 @@ struct CallRecordView {
     uint32_t revision = 0, total = 0, offset = 0, count = 0, transcript_offset = 0;
     uint32_t transcript_next = 0, transcript_previous = 0;
     uint64_t free_bytes = 0, total_bytes = 0;
+    // The storage worker owns recycling. Index changes invalidate cached UI pages.
+    uint32_t index_generation = 0, recycled_records = 0, recycle_max_ms = 0;
+    bool circular_enabled = false;
+    char recycle_error[80]{}, last_recycled_id[18]{};
     bool mounted = false, loading = false, transcript_more = false;
     char storage_error[80]{};
     CallSaveState save = CallSaveState::Unavailable;
-    CallRecordInfo rows[3]{}, recent[2]{}, detail{};
+    CallRecordInfo rows[3]{}, recent[2]{}, detail{}, updated_record{};
     // One bounded page, never an entire long conversation in RAM.
     char transcript[12288]{};
     CallPlaybackState playback = CallPlaybackState::Stopped;
     uint32_t playback_ms = 0, playback_duration_ms = 0;
+    uint32_t playback_max_gap_ms = 0, playback_stalls = 0, playback_read_max_ms = 0;
 };
 
 class CallRecords {
@@ -67,6 +75,8 @@ public:
     void Play(const char* id);
     void Pause();
     void Seek(uint32_t ms);
+    // Local recordings reserve the high playback-ID bit; called on the output task.
+    bool OnPlaybackProgress(uint32_t id, uint32_t ms);
     void StopPlayback();
     void Remount();
     bool Command(const char* line);

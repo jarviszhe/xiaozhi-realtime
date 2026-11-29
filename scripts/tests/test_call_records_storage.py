@@ -12,10 +12,21 @@ CXX = os.environ.get("PHONE_AI_CXX") or shutil.which("c++") or shutil.which("g++
 
 @unittest.skipUnless(CXX, "requires a native C++ compiler (PHONE_AI_CXX)")
 class CallRecordsStorageTests(unittest.TestCase):
+    def test_records_disabled_build_has_no_sd_cloud_or_display_dependencies(self):
+        compiler = [CXX]
+        if Path(CXX).name.lower() in ("zig", "zig.exe"):
+            compiler.append("c++")
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(compiler + ["-std=c++17", "-DCONFIG_PHONE_RECORDS=0",
+                "-I", str(ROOT / "main"), "-c", str(ROOT / "main/call_records.cc"),
+                "-o", str(Path(directory) / "disabled.o")],
+                capture_output=True, text=True, timeout=180)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_real_writer_full_card_write_failure_pagination_recovery_and_preemption(self):
         stubs = {
             "esp_err.h": "#pragma once\ntypedef int esp_err_t;\n#define ESP_OK 0\n",
-            "esp_log.h": "#pragma once\n#define ESP_LOGI(...) ((void)0)\n#define ESP_LOGE(...) ((void)0)\n",
+            "esp_log.h": "#pragma once\n#define ESP_LOGI(...) ((void)0)\n#define ESP_LOGW(...) ((void)0)\n#define ESP_LOGE(...) ((void)0)\n",
             "esp_heap_caps.h": r'''#pragma once
 #include <cstdlib>
 #define MALLOC_CAP_INTERNAL 1
@@ -30,7 +41,25 @@ inline size_t heap_caps_get_largest_free_block(unsigned){return 8000000;}
 ''',
             "esp_timer.h": "#pragma once\n#include <cstdint>\ninline int64_t fake_us=1000000;\ninline int64_t esp_timer_get_time(){return fake_us;}\n",
             "esp_random.h": "#pragma once\n#include <cstdint>\ninline uint32_t esp_random(){static uint32_t n=1;return n++;}\n",
-            "esp_vfs_fat.h": "#pragma once\n#include <cstdint>\ninline uint64_t fake_free=64000000;\ninline int esp_vfs_fat_info(const char*,uint64_t* t,uint64_t* f){*t=64000000;*f=fake_free;return 0;}\n",
+            "esp_vfs_fat.h": r'''#pragma once
+#include <cstdint>
+#include <filesystem>
+inline uint64_t fake_free=64000000, fake_capacity=64000000;
+inline bool fake_space_error=false;
+inline const char* fake_root=nullptr;
+inline uint64_t UsedSpace(){
+    uint64_t n=0;
+    if(fake_root)for(const auto& e:std::filesystem::recursive_directory_iterator(fake_root))
+        if(e.is_regular_file())n+=e.file_size();
+    return n;
+}
+inline int esp_vfs_fat_info(const char*,uint64_t* t,uint64_t* f){
+    if(fake_space_error)return -1;
+    *t=fake_capacity; const auto used=UsedSpace();
+    *f=fake_root ? (used<fake_capacity ? fake_capacity-used : 0) : fake_free;
+    return 0;
+}
+''',
             "freertos/FreeRTOS.h": r'''#pragma once
 #include <cstdint>
 using BaseType_t=int; using UBaseType_t=unsigned;
@@ -65,17 +94,21 @@ inline int xTaskCreate(void(*)(void*),const char*,uint32_t,void*,unsigned,void*)
 #define CONFIG_PHONE_RECORDS 1
 #define CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM 0
 enum {kDeviceStateIdle};
-struct AudioStreamPacket { bool pcm; int sample_rate,frame_duration;std::vector<uint8_t> payload; };
+struct AudioStreamPacket { bool pcm; int sample_rate,frame_duration;uint32_t playback_id=0,media_position_ms=0;std::vector<uint8_t> payload; };
 struct FakeAudio {
-    void ResetDecoder(){} void EnableWakeWordDetection(bool){}
+    std::vector<std::pair<uint32_t,uint32_t>> submitted;
+    void ResetDecoder(){submitted.clear();} void EnableWakeWordDetection(bool){}
     bool IsPlaybackIdle(){return true;}
-    bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket>){return true;}
+    bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> p){submitted.emplace_back(p->playback_id,p->media_position_ms);return true;}
 };
 struct Application {
     static Application& GetInstance(){static Application a;return a;}
     FakeAudio audio;
     FakeAudio& GetAudioService(){return audio;}
-    void Schedule(std::function<void()> f){f();}
+    bool deferred=false;
+    std::vector<std::function<void()>> scheduled;
+    void Schedule(std::function<void()> f){if(deferred)scheduled.push_back(f);else f();}
+    void Flush(){auto work=std::move(scheduled);scheduled.clear();for(auto& f:work)f();}
     int GetDeviceState(){return kDeviceStateIdle;}
 };
 struct Board {
@@ -142,6 +175,13 @@ int main() {
     assert(info.duration_ms==40);
     assert(WriteJson(store.Path(id.c_str(),"meta.json"),InfoJson(info)));
     size_t bytes;uint64_t total;uint8_t data[1024];
+    // A corrupt metadata ID must not redirect oldest-record cleanup to a
+    // different canonical directory named by that metadata.
+    auto wrong=info;Copy(wrong.id,"ffffffff-12345678");
+    assert(WriteJson(store.Path(id.c_str(),"meta.json"),InfoJson(wrong)));
+    CallRecordInfo indexed_info;assert(store.Indexed(0,indexed_info));
+    assert(indexed_info.id==id && !strcmp(indexed_info.error,"metadata_read_failed"));
+    assert(WriteJson(store.Path(id.c_str(),"meta.json"),InfoJson(info)));
     assert(service.ReadFile(id.c_str(),"caller.wav",0,data,sizeof(data),bytes,total));
     assert(total==44+640*2 && bytes==1024);
     assert(!service.ReadFile("../secret","caller.wav",0,data,sizeof(data),bytes,total));
@@ -167,15 +207,17 @@ int main() {
     store.LoadDetail(id.c_str(),store.view.transcript_next);assert(!store.view.transcript_more && store.view.transcript_previous==7);
     store.LoadDetail(id.c_str(),store.view.transcript_previous);assert(store.view.transcript_offset==7 && store.view.transcript_previous==0);
     store.LoadDetail(id.c_str(),store.view.transcript_previous);assert(store.view.transcript_offset==0);
-    // Full storage fails recording without changing the phone lifecycle.
-    fake_free=0;phone.call_id=2;store.Begin(phone,0);
+    // A failed FAT query must never use stale free space or delete old calls.
+    fake_space_error=true;phone.call_id=2;store.Begin(phone,0);
     assert(store.active && store.current.save==CallSaveState::Failed);
-    assert(!strcmp(store.current.error,"storage_full"));store.Finish(20,false);
+    assert(!strcmp(store.current.error,"storage_read_failed"));store.Finish(20,false);
+    fake_space_error=false;
     fake_free=64000000;
     // No mounted card reports a save failure and keeps phone observation alive.
     store.mounted=false;store.Begin(phone,0);
     assert(store.active && !strcmp(store.current.error,"storage_unavailable"));
     store.Finish(20,false);assert(store.current.save==CallSaveState::Failed);
+    assert(!strcmp(store.current.summary_state,"failed"));
     store.mounted=true;
     // A real fwrite failure is propagated; no fabricated successful save.
     phone.call_id=3;store.Begin(phone,0);
@@ -196,6 +238,45 @@ int main() {
     service.Pause();service.Seek(30);store.Playback();
     assert(store.view.playback==CallPlaybackState::Paused && store.view.playback_ms==30);
     store.playback_stop=true;store.Playback();assert(!store.playback_files[0]);
+    // A stopped seek survives opening; output progress is distinct from the
+    // read-ahead cursor. A delayed main-task reset cannot discard new audio.
+    auto& app=Application::GetInstance();
+    const char* replay="ffffffff-00000001";
+    assert(mkdir(store.Path(replay,"").c_str(),0775)==0);
+    auto replay_info=info;Copy(replay_info.id,replay);replay_info.duration_ms=10000;
+    assert(WriteJson(store.Path(replay,"meta.json"),InfoJson(replay_info)));
+    for(auto name:{"caller.wav","assistant.wav"}) {
+        FILE* f=fopen(store.Path(replay,name).c_str(),"wb");uint8_t header[44];
+        assert(WavHeader(header,160000));assert(fwrite(header,1,44,f)==44);
+        for(int i=0;i<500;++i)assert(fwrite(pcm,2,320,f)==320);fclose(f);
+    }
+    store.view.detail=replay_info;store.view.playback_duration_ms=10000;
+    service.Seek(3000);assert(store.view.playback_ms==3000);
+    app.deferred=true;store.OpenPlayback(replay);
+    store.Playback();assert(app.audio.submitted.empty());
+    app.Flush();store.Playback();assert(app.audio.submitted.size()==50);
+    assert(app.audio.submitted.front().second==3000);
+    assert(store.playback_position==64000 && store.view.playback_ms==3000);
+    const auto old_id=store.playback_progress_id.load();
+    for(unsigned ms=3000;ms<=3500;ms+=20) {
+        fake_us+=20000;assert(service.OnPlaybackProgress(old_id,ms));
+    }
+    store.Playback();assert(app.audio.submitted.size()==75);
+    assert(store.view.playback_ms==3500 && store.view.playback_stalls==0);
+    service.Seek(7000);store.Playback();
+    const auto new_id=store.playback_progress_id.load();assert(old_id!=new_id);
+    service.OnPlaybackProgress(old_id,3600);assert(store.playback_output_ms==7000);
+    assert(app.audio.submitted.size()==75); // still waiting for reset acknowledgement
+    app.Flush();store.Playback();assert(app.audio.submitted.front().second==7000);
+    service.OnPlaybackProgress(new_id,7100);service.Pause();store.Playback();
+    app.Flush();store.Playback();assert(app.audio.submitted.empty());
+    assert(store.view.playback_ms==7100 && store.view.playback==CallPlaybackState::Paused);
+    service.Seek(2000);store.Playback();app.Flush();store.Playback();
+    assert(store.view.playback_ms==2000 && app.audio.submitted.empty());
+    service.Pause();store.Playback();assert(app.audio.submitted.front().second==2000);
+    app.deferred=false;store.ClosePlayback();app.Flush();
+    for(auto name:{"caller.wav","assistant.wav","meta.json"})remove(store.Path(replay,name).c_str());
+    assert(std::filesystem::remove(store.Path(replay,"")));
     // A different record must not inherit the old recording's seek position.
     store.view.playback_ms=100000;store.view.playback_duration_ms=200000;
     service.RequestDetail(interrupted.c_str());
@@ -316,7 +397,152 @@ int main() {
     assert(!info.gap_details_available && info.gap_samples==5440);
     auto* restored=InfoJson(info);
     assert(!cJSON_GetObjectItem(restored,"caller_gap_samples"));cJSON_Delete(restored);
-    delete[] store.queue;service.impl_=nullptr;
+    // Outbound HFAP uses its media sequence too. Bursty scheduling used to
+    // insert 120ms zero blocks into otherwise consecutive recorded speech.
+    phone.call_id=91;store.Begin(phone,0);
+    fake_us+=200000;
+    service.Capture(true,pcm,320,16000,100,11);store.Drain();
+    const auto outbound_origin=store.written[1]-320;
+    fake_us+=140000;
+    service.Capture(true,pcm,320,16000,101,11);store.Drain();
+    assert(store.written[1]==outbound_origin+640 && store.current.gap_samples==0);
+    // A failed/skipped send must remain a real sequence hole, not be hidden.
+    fake_us+=20000;
+    service.Capture(true,pcm,320,16000,103,11);store.Drain();
+    assert(store.current.track_gap_samples[1]==320 && store.current.track_gap_events[1]==1);
+    FILE* outbound=fopen(store.Path(store.current.id,"assistant.wav").c_str(),"rb");
+    assert(fflush(store.tracks[1])==0 && outbound);
+    assert(fseek(outbound,44+long(outbound_origin*2),SEEK_SET)==0);
+    int16_t outbound_pcm[1280];assert(fread(outbound_pcm,2,1280,outbound)==1280);fclose(outbound);
+    for(unsigned i=0;i<1280;++i)assert(outbound_pcm[i]==(i>=640 && i<960 ? 0 : 1000));
+    store.Finish(400,false);
+    // Circular storage: use real bundle sizes, not an unlink counter.
+    CallRecords::Impl cycle;cycle.base="cycle";assert(mkdir("cycle",0775)==0);
+    cycle.mounted=true;cycle.queue=new CallRecords::Impl::Event[kTextSlots];
+    service.impl_=&cycle;
+    std::vector<std::string> ids;
+    for(unsigned n=0;n<5;++n){
+        phone.call_id=100+n;cycle.Begin(phone,0);
+        ids.emplace_back(cycle.current.id);
+        service.Capture(false,pcm,320,16000);service.Capture(true,pcm,320,16000);
+        cycle.Finish(20,false);assert(cycle.current.save==CallSaveState::Saved);
+        // A bundle includes every sidecar, not just allowlisted exported files.
+        FILE* payload=fopen(cycle.Path(ids.back().c_str(),"caller-asr.jsonl").c_str(),"wb");
+        assert(payload && fseek(payload,4*1024*1024-1,SEEK_SET)==0);
+        assert(fputc(0,payload)!=EOF);fclose(payload);
+    }
+    {std::ofstream keep("cycle/keep.txt");keep<<"unrelated";}
+    Copy(cycle.post_id,ids[0].c_str());cycle.post_running=true;
+    cycle.OpenPlayback(ids[1].c_str());assert(cycle.playback_files[0]);
+    fake_root="cycle";fake_capacity=UsedSpace()+2500000;
+    assert(cycle.EnsureSpace());
+    assert(cycle.view.recycled_records==2 && cycle.total==3);
+    assert(cycle.view.free_bytes>=kRecycleTargetBytes);
+    for(unsigned n:{0,1,4})assert(ReadInfo(cycle.Path(ids[n].c_str(),"meta.json"),info));
+    for(unsigned n:{2,3})assert(!std::filesystem::exists("cycle/"+ids[n]));
+    assert(!std::filesystem::exists("cycle/deleted-"+ids[2]));
+    assert(std::filesystem::exists("cycle/keep.txt"));
+    cycle.ClosePlayback();
+    phone.call_id=110;cycle.Begin(phone,0);const auto live=std::string(cycle.current.id);
+    // A long call crosses the low watermark; Flush evicts an older completed
+    // bundle without Recover changing current metadata, serial, or producer token.
+    const auto live_token=cycle.token.load(),live_serial=cycle.serial;
+    fake_capacity=UsedSpace()+2500000;
+    service.Capture(false,pcm,320,16000);service.Capture(true,pcm,320,16000);
+    cycle.Flush();
+    assert(cycle.token==live_token && cycle.serial==live_serial && cycle.current.id==live);
+    assert(cycle.current.save==CallSaveState::Recording);
+    assert(ReadInfo(cycle.Path(live.c_str(),"meta.json"),info) && info.save==CallSaveState::Recording);
+    assert(ReadInfo(cycle.Path(ids[0].c_str(),"meta.json"),info)); // cloud pin
+    assert(!std::filesystem::exists("cycle/"+ids[1]));
+    assert(!std::filesystem::exists("cycle/"+ids[4]));
+    service.Capture(false,pcm,320,16000);service.Capture(true,pcm,320,16000);
+    cycle.Finish(40,false);assert(cycle.current.save==CallSaveState::Saved);
+    assert(cycle.current.dropped_frames==0 && cycle.current.captured_samples[0]==640);
+    // A protected-only card fails honestly; an active record never gets renamed.
+    cycle.OpenPlayback(live.c_str());
+    fake_capacity=UsedSpace()+1000000;
+    assert(!cycle.EnsureSpace());
+    assert(cycle.total==2 && std::filesystem::exists("cycle/"+live));
+    assert(!strcmp(cycle.view.recycle_error,"no_recyclable_records"));
+    cycle.ClosePlayback();
+    // A nested directory and an index write failure leave canonical data intact.
+    const auto nested_cycle=cycle.Path(live.c_str(),"unrelated");
+    assert(mkdir(nested_cycle.c_str(),0775)==0);
+    assert(!cycle.EnsureSpace() && cycle.total==2);
+    assert(rmdir(nested_cycle.c_str())==0);
+    assert(mkdir("cycle/index.new",0775)==0);
+    assert(!cycle.EnsureSpace() && cycle.total==2);
+    assert(std::filesystem::exists("cycle/"+live));
+    assert(rmdir("cycle/index.new")==0);
+    // Commit failure after staging must roll the directory back, preserving the
+    // old committed index instead of running recovery on an active call.
+    remove("cycle/index.bin.bak");assert(mkdir("cycle/index.bin.bak",0775)==0);
+    {std::ofstream blocker("cycle/index.bin.bak/keep");blocker<<"block rename";}
+    assert(!strcmp(cycle.RemoveBundle(live.c_str()),"index_commit_failed"));
+    assert(cycle.total==2 && cycle.mounted && std::filesystem::exists("cycle/"+live));
+    assert(!std::filesystem::exists("cycle/deleted-"+live));
+    remove("cycle/index.bin.bak/keep");assert(rmdir("cycle/index.bin.bak")==0);
+    // Power loss between directory rename and index commit: mount cleanup plus
+    // Recover excludes the tombstone and retains a complete, readable index.
+    const auto staged_cycle="cycle/deleted-"+live;
+    assert(rename(("cycle/"+live).c_str(),staged_cycle.c_str())==0);
+    assert(!cycle.PurgeTombstones());cycle.Recover();
+    assert(cycle.total==1 && !std::filesystem::exists(staged_cycle));
+    assert(cycle.Indexed(0,info) && info.id==ids[0]);
+    // Releasing the final cloud pin lets an initially full card start recording.
+    cycle.post_running=false;fake_capacity=UsedSpace()+1000000;
+    phone.call_id=120;cycle.Begin(phone,0);
+    assert(cycle.current.save==CallSaveState::Recording && cycle.total==1);
+    assert(!std::filesystem::exists("cycle/"+ids[0]));
+    service.Capture(false,pcm,320,16000);service.Capture(true,pcm,320,16000);
+    cycle.Finish(20,false);assert(cycle.current.save==CallSaveState::Saved);
+    fake_root=nullptr;fake_free=64000000;
+    // A completed model result persists both text and its provenance. An old
+    // schema without summary_model remains readable with unknown provenance.
+    Copy(cycle.post_id,cycle.current.id);cycle.post_running=true;cycle.post_ready=true;
+    cycle.post_result.transcript_complete=true;cycle.post_result.summary_complete=true;
+    cycle.post_result.summary="Caller requested a delivery tomorrow.";
+    cycle.Postprocess();
+    assert(ReadInfo(cycle.Path(cycle.current.id,"meta.json"),info));
+    assert(!strcmp(info.summary_model,kCallSummaryModel) && !strcmp(info.summary_state,"complete"));
+    assert(!strcmp(info.summary,"Caller requested a delivery tomorrow."));
+    assert(!strcmp(cycle.view.updated_record.id,info.id));
+    assert(!strcmp(cycle.view.updated_record.summary,info.summary));
+    // Equal-length padded WAVs cannot certify two complete capture tracks.
+    // One track disappearing mid-call remains playable but must be Incomplete.
+    service.impl_=&cycle;
+    phone.call_id=121;cycle.Begin(phone,0);
+    service.Capture(false,pcm,320,16000);service.Capture(true,pcm,320,16000);
+    cycle.Drain();fake_us+=3000000;
+    service.Capture(false,pcm,320,16000);cycle.Drain();
+    cycle.Finish(3020,false);
+    assert(cycle.current.audio_available && cycle.current.save==CallSaveState::Incomplete);
+    assert(!strcmp(cycle.current.error,"media_ended_early"));
+    assert(cycle.current.missing_tail_ms[1]==3000 && cycle.current.missing_tail_ms[0]==0);
+    assert(ReadInfo(cycle.Path(cycle.current.id,"meta.json"),info));
+    assert(info.last_media_end_ms[1]==20 && info.missing_tail_ms[1]==3000);
+    // An ordinary short finalization tail is permitted, without hiding its size.
+    phone.call_id=122;cycle.Begin(phone,0);
+    service.Capture(false,pcm,320,16000);service.Capture(true,pcm,320,16000);
+    cycle.Finish(500,false);assert(cycle.current.save==CallSaveState::Saved);
+    assert(cycle.current.missing_tail_ms[0]==480);
+    service.impl_=&store;
+    // Older failed recordings were left pending despite being ineligible for
+    // ASR. Recovery must make the terminal summary failure visible as well.
+    info.save=CallSaveState::Failed;info.audio_available=false;Copy(info.summary_state,"pending");
+    assert(WriteJson(cycle.Path(info.id,"meta.json"),InfoJson(info)));
+    cycle.Recover();assert(ReadInfo(cycle.Path(info.id,"meta.json"),info));
+    assert(!strcmp(info.summary_state,"failed"));
+    // Model success is not saved success if the metadata commit fails.
+    assert(mkdir(cycle.Path(info.id,"meta.json.tmp").c_str(),0775)==0);
+    Copy(cycle.post_id,info.id);cycle.post_running=true;cycle.post_ready=true;
+    cycle.post_result.summary_complete=true;cycle.post_result.summary="Not committed";
+    cycle.Postprocess();
+    assert(!cycle.view.updated_record.id[0]);
+    assert(!strcmp(cycle.view.storage_error,"metadata_commit_failed"));
+    assert(ReadInfo(cycle.Path(info.id,"meta.json"),info) && !strcmp(info.summary_state,"failed"));
+    delete[] cycle.queue;delete[] store.queue;service.impl_=nullptr;
 }
 '''
         with tempfile.TemporaryDirectory() as directory:
