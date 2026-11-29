@@ -68,7 +68,8 @@ public:
     // Nonblocking, bounded copies from the real HFP media path. No filesystem IO.
     void Capture(bool outgoing, const int16_t* samples, size_t count, unsigned rate,
                  uint32_t sequence = 0, uint32_t generation = 0);
-    void Transcript(bool user, const char* text, bool final = true);
+    // expected_call_id routes late cloud text to its original call, never the next.
+    void Transcript(bool user, const char* text, bool final = true, uint32_t expected_call_id = 0);
     void Snapshot(CallRecordView& view);
     void RequestPage(uint32_t offset);
     void RequestDetail(const char* id, uint32_t transcript_offset = 0);

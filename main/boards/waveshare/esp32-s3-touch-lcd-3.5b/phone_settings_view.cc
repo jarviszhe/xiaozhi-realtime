@@ -209,6 +209,8 @@ const char* Error(const char* error) {
 const char* RecordError(const char* error) {
     if (!strcmp(error, "summary_failed"))
         return "概要生成失败，录音仍可播放";
+    if (!strcmp(error, "no_transcript"))
+        return "无可用对话内容";
     if (!strcmp(error, "transcript_missing"))
         return "暂无已保存的通话文字";
     if (!strcmp(error, "metadata_commit_failed"))
@@ -762,6 +764,7 @@ void PhoneSettingsView::RefreshRecords() {
             strftime(when, sizeof(when), "%m/%d %H:%M", &date);
         }
         const char* summary = r.summary[0]                         ? r.summary
+                              : !strcmp(r.summary_state, "empty")  ? "无可用对话内容"
                               : !strcmp(r.summary_state, "failed") ? "概要生成失败"
                                                                    : "概要生成中";
         char out[192];
@@ -830,6 +833,7 @@ void PhoneSettingsView::RefreshRecords() {
                      r.taken_over ? "人工接管" : "AI 接听", save_text(r.save));
             Text(detail_info_, status);
             Text(detail_summary_, r.summary[0]                         ? r.summary
+                                  : !strcmp(r.summary_state, "empty")  ? "无可用对话内容"
                                   : !strcmp(r.summary_state, "failed") ? "概要生成失败"
                                                                        : "概要生成中");
             const bool changed = strcmp(lv_label_get_text(detail_text_), records_->transcript) != 0;
@@ -842,7 +846,7 @@ void PhoneSettingsView::RefreshRecords() {
                                  : r.error[0]      ? RecordError(r.error)
                                  : !strcmp(r.transcription_state, "complete")
                                      ? "完整通话转写"
-                                     : "部分转写 · 尚未完成补识别");
+                                     : "已保存的通话文字 · 可能有遗漏");
             if (!records_->loading && !strcmp(r.error, "audio_gaps")) {
                 if (r.gap_details_available)
                     snprintf(status, sizeof(status), "录音缺口 %lu ms · 最长 %lu ms",

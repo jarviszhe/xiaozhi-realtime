@@ -188,7 +188,8 @@ private:
     std::atomic<bool> phone_ai_mode_{false};
     std::atomic<bool> phone_ai_listening_{false}, phone_ai_reply_done_{false};
     std::atomic<uint32_t> phone_ai_generation_{0};
-    bool phone_call_active_ = false;
+    std::atomic<uint32_t> phone_ai_transcript_call_id_{0};
+    std::atomic<bool> phone_call_active_{false};
     std::atomic<bool> phone_ai_worker_active_{false};
     std::atomic<bool> phone_ai_cloud_ready_{false};
     std::atomic<PhoneAiState> phone_ai_state_{PhoneAiState::Unavailable};

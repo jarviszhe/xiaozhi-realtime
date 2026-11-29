@@ -127,7 +127,7 @@ struct Board {
 #include <cassert>
 #include <fstream>
 bool AliyunRealtimeConfig::IsReady()const{return false;}
-CallRecordCloudResult ProcessCallRecording(const std::string&,const AliyunRealtimeConfig&,
+CallRecordCloudResult SummarizeCallTranscript(const std::string&,const AliyunRealtimeConfig&,
                                           const std::function<bool()>&){return {};}
 bool phone_fresh=false;
 phone_status_t observed_phone{};
@@ -168,6 +168,21 @@ int main() {
     assert(info.duration_ms==40 && info.audio_available);
     assert(info.call_id==1 && info.captured_samples[0]==640);
     assert(info.gap_samples==0);
+    // A hangup closes PCM immediately while final text has a bounded grace.
+    assert(store.token==0 && store.text_token && store.Protected(id.c_str()));
+    service.Capture(false,pcm,320,16000);
+    service.Transcript(false,"late final accepted",true,1);
+    service.Transcript(false,"wrong call rejected",true,999);
+    store.Drain();
+    fake_us+=1000000;
+    service.Transcript(false,"too late rejected",true,1);
+    store.Postprocess();
+    assert(!store.texts && !store.text_token && !store.Protected(id.c_str()));
+    store.LoadDetail(id.c_str(),0);
+    assert(strstr(store.view.transcript,"late final accepted"));
+    assert(!strstr(store.view.transcript,"rejected"));
+    assert(ReadInfo(store.Path(id.c_str(),"meta.json"),info));
+    assert(!strcmp(info.transcription_state,"live_final"));
     // A truncated primary must fall back to the last committed backup.
     assert(WriteJson(store.Path(id.c_str(),"meta.json"),InfoJson(info)));
     {std::ofstream broken(store.Path(id.c_str(),"meta.json"));broken<<"{\"schema\":";}
@@ -213,6 +228,24 @@ int main() {
     assert(!strcmp(store.current.error,"storage_read_failed"));store.Finish(20,false);
     fake_space_error=false;
     fake_free=64000000;
+    phone.call_id=20;store.Begin(phone,0);
+    service.Transcript(true,"old session rejected",true,1);
+    service.Transcript(true,"new session accepted",true,20);
+    store.Finish(20,false);
+    // Beginning the next call seals the preceding grace, including queued text.
+    const auto previous_id=std::string(store.current.id);
+    phone.call_id=21;store.Begin(phone,0);
+    service.Transcript(true,"old grace rejected",true,20);
+    store.Drain();
+    store.LoadDetail(previous_id.c_str(),0);
+    assert(strstr(store.view.transcript,"new session accepted"));
+    assert(!strstr(store.view.transcript,"rejected"));
+    store.Finish(20,false);
+    // Remove these isolated fixtures so the legacy pagination count is unchanged.
+    store.FinalizeTexts();
+    assert(!store.RemoveBundle(previous_id.c_str()));
+    const auto next_id=std::string(store.current.id);
+    assert(!store.RemoveBundle(next_id.c_str()));
     // No mounted card reports a save failure and keeps phone observation alive.
     store.mounted=false;store.Begin(phone,0);
     assert(store.active && !strcmp(store.current.error,"storage_unavailable"));
@@ -466,6 +499,7 @@ int main() {
     assert(cycle.total==2 && std::filesystem::exists("cycle/"+live));
     assert(!strcmp(cycle.view.recycle_error,"no_recyclable_records"));
     cycle.ClosePlayback();
+    cycle.FinalizeTexts();
     // A nested directory and an index write failure leave canonical data intact.
     const auto nested_cycle=cycle.Path(live.c_str(),"unrelated");
     assert(mkdir(nested_cycle.c_str(),0775)==0);
@@ -497,13 +531,13 @@ int main() {
     assert(!std::filesystem::exists("cycle/"+ids[0]));
     service.Capture(false,pcm,320,16000);service.Capture(true,pcm,320,16000);
     cycle.Finish(20,false);assert(cycle.current.save==CallSaveState::Saved);
-    fake_root=nullptr;fake_free=64000000;
+    fake_root=nullptr;fake_free=64000000;phone_fresh=false;
     // A completed model result persists both text and its provenance. An old
     // schema without summary_model remains readable with unknown provenance.
     Copy(cycle.post_id,cycle.current.id);cycle.post_running=true;cycle.post_ready=true;
-    cycle.post_result.transcript_complete=true;cycle.post_result.summary_complete=true;
+    cycle.post_result.summary_complete=true;
     cycle.post_result.summary="Caller requested a delivery tomorrow.";
-    cycle.Postprocess();
+    fake_us+=1000000;cycle.Postprocess();
     assert(ReadInfo(cycle.Path(cycle.current.id,"meta.json"),info));
     assert(!strcmp(info.summary_model,kCallSummaryModel) && !strcmp(info.summary_state,"complete"));
     assert(!strcmp(info.summary,"Caller requested a delivery tomorrow."));
@@ -528,12 +562,12 @@ int main() {
     cycle.Finish(500,false);assert(cycle.current.save==CallSaveState::Saved);
     assert(cycle.current.missing_tail_ms[0]==480);
     service.impl_=&store;
-    // Older failed recordings were left pending despite being ineligible for
-    // ASR. Recovery must make the terminal summary failure visible as well.
+    // Text summary eligibility is independent of failed WAV saving.
     info.save=CallSaveState::Failed;info.audio_available=false;Copy(info.summary_state,"pending");
     assert(WriteJson(cycle.Path(info.id,"meta.json"),InfoJson(info)));
+    cycle.FinalizeTexts();
     cycle.Recover();assert(ReadInfo(cycle.Path(info.id,"meta.json"),info));
-    assert(!strcmp(info.summary_state,"failed"));
+    assert(!strcmp(info.summary_state,"pending"));
     // Model success is not saved success if the metadata commit fails.
     assert(mkdir(cycle.Path(info.id,"meta.json.tmp").c_str(),0775)==0);
     Copy(cycle.post_id,info.id);cycle.post_running=true;cycle.post_ready=true;
@@ -541,7 +575,22 @@ int main() {
     cycle.Postprocess();
     assert(!cycle.view.updated_record.id[0]);
     assert(!strcmp(cycle.view.storage_error,"metadata_commit_failed"));
-    assert(ReadInfo(cycle.Path(info.id,"meta.json"),info) && !strcmp(info.summary_state,"failed"));
+    assert(ReadInfo(cycle.Path(info.id,"meta.json"),info) && !strcmp(info.summary_state,"pending"));
+    assert(rmdir(cycle.Path(info.id,"meta.json.tmp").c_str())==0);
+    cycle.post_result={};cycle.post_result.empty=true;cycle.post_result.error="no_transcript";
+    cycle.post_ready=true;cycle.post_running=true;cycle.Postprocess();
+    assert(ReadInfo(cycle.Path(info.id,"meta.json"),info));
+    assert(!strcmp(info.summary_state,"empty"));
+    cycle.post_result={};cycle.post_result.canceled=true;
+    cycle.post_result.error="preempted_by_call";
+    cycle.post_ready=true;cycle.post_running=true;cycle.Postprocess();
+    assert(ReadInfo(cycle.Path(info.id,"meta.json"),info));
+    assert(!strcmp(info.summary_state,"pending") && cycle.post_scan_offset==0);
+    cycle.post_result={};cycle.post_result.summary_complete=true;
+    cycle.post_result.summary="Summary from available text despite audio failure.";
+    cycle.post_ready=true;cycle.post_running=true;cycle.Postprocess();
+    assert(ReadInfo(cycle.Path(info.id,"meta.json"),info));
+    assert(!info.audio_available && !strcmp(info.summary_state,"complete"));
     delete[] cycle.queue;delete[] store.queue;service.impl_=nullptr;
 }
 '''

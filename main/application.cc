@@ -1003,15 +1003,24 @@ void Application::InitializeProtocol() {
         });
         aliyun->OnTranscript([this, display, aliyun](bool user, const std::string& text) {
             const auto generation = aliyun->connection_generation();
-            Schedule([this, display, aliyun, generation, user, text]() {
+            uint32_t call_id = 0;
+#if CONFIG_PHONE_BRIDGE
+            // Persist before scheduling UI work: hangup/disconnect may invalidate
+            // the UI generation while this final text still belongs to the call.
+            call_id = phone_ai_transcript_call_id_.load();
+            if (call_id)
+                CallRecords::Instance().Transcript(user, text.c_str(), true, call_id);
+#endif
+            Schedule([this, display, aliyun, generation, user, text, call_id]() {
                 if (protocol_.get() != aliyun || generation != aliyun->connection_generation())
                     return;
 #if CONFIG_PHONE_BRIDGE
-                if (phone_ai_mode_) {
-                    CallRecords::Instance().Transcript(user, text.c_str());
-                    display->AddPhoneTranscript(user, text.c_str());
-                    if (user && phone_ai_listening_)
-                        SetPhoneAiState(PhoneAiState::Thinking);
+                if (call_id || phone_ai_mode_) {
+                    if (phone_ai_mode_) {
+                        display->AddPhoneTranscript(user, text.c_str());
+                        if (user && phone_ai_listening_)
+                            SetPhoneAiState(PhoneAiState::Thinking);
+                    }
                     return;
                 }
 #endif
@@ -1803,97 +1812,120 @@ void Application::StartPhoneAi() {
     Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
     SetPhoneAiState(PhoneAiState::Connecting);
     Board::GetInstance().GetDisplay()->SetStatus("电话 AI 连接中");
+    uint32_t transcript_call_id = 0;
+#if CONFIG_GATEWAY_MANAGER
+    phone_status_t phone{};
+    int64_t phone_age = 0;
+    uint32_t phone_duration = 0;
+    gateway_manager_get_phone_status(&phone, &phone_age, &phone_duration);
+    transcript_call_id = phone.call_id;
+#endif
     auto connection = protocol_;
-    if (!StartBackgroundWork("phone_ai", 8192, 3, [this, connection, generation]() {
-            // This worker alone owns phone-cloud writes and closing. The paced UDP
-            // task only puts PCM in a bounded queue; TLS cannot stall HFP pacing.
-            connection->CloseAudioChannel();
-            const bool opened = connection->OpenAudioChannel();
-            auto current = [this, generation]() {
-                return phone_ai_mode_.load() && generation == phone_ai_generation_.load();
-            };
-            if (opened && current()) {
-                phone_ai_cloud_ready_.store(true);
-                connection->SendStartListening(kListeningModeAutoStop);
-                phone_ai_listening_.store(true);
-                Schedule([this, generation]() {
-                    if (generation == phone_ai_generation_ && phone_ai_mode_) {
-                        SetPhoneAiState(PhoneAiState::Listening);
-                        Board::GetInstance().GetDisplay()->SetStatus("电话 AI 聆听");
-                    }
-                });
-                ESP_LOGI(TAG,
-                         "PHONE_AI route=active cloud=ready epoch=%lu input=phone_hfp output=hfp",
-                         (unsigned long)generation);
-            }
-            uint32_t sent = 0, send_failed = 0;
-            const char* reason = opened ? "call_ended" : "cloud_open_failed";
-            auto failure = opened ? PhoneAiFailure::None : PhoneAiFailure::CloudConnect;
-            while (opened && current()) {
-                // Preserve the first bridge failure before route cleanup resets it.
-                const auto audio_failure = phone_bridge_->AiAudioFailure();
-                if (!connection->IsAudioChannelOpened() || audio_failure != PhoneAiFailure::None) {
-                    failure = audio_failure != PhoneAiFailure::None
-                                  ? audio_failure
-                                  : PhoneAiFailure::CloudDisconnected;
-                    reason = audio_failure != PhoneAiFailure::None ? "audio_path_failed"
-                                                                   : "cloud_disconnected";
-                    break;
-                }
-                auto packet = phone_bridge_->PopPhoneUplink();
-                if (packet && phone_ai_listening_.load()) {
-                    if (connection->SendAudio(std::move(packet))) {
-                        if (++sent == 1 || sent % 250 == 0)
-                            ESP_LOGI(TAG,
-                                     "PHONE_AI cloud_uplink_packets=%lu failed=%lu epoch=%lu "
-                                     "stack_free=%u",
-                                     (unsigned long)sent, (unsigned long)send_failed,
-                                     (unsigned long)generation,
-                                     unsigned(uxTaskGetStackHighWaterMark(nullptr)));
-                    } else
-                        ++send_failed;
-                }
-                if (phone_ai_reply_done_.load() && phone_bridge_->AiPlaybackIdle()) {
-                    phone_ai_reply_done_.store(false);
-                    // Discard queued callers' audio captured during the reply: the
-                    // first release is half duplex, with a fresh listening turn.
-                    while (phone_bridge_->PopPhoneUplink()) {
-                    }
+    if (!StartBackgroundWork(
+            "phone_ai", 8192, 3, [this, connection, generation, transcript_call_id]() {
+                // This worker alone owns phone-cloud writes and closing. The paced UDP
+                // task only puts PCM in a bounded queue; TLS cannot stall HFP pacing.
+                connection->CloseAudioChannel();
+                phone_ai_transcript_call_id_.store(transcript_call_id);
+                const bool opened = connection->OpenAudioChannel();
+                auto current = [this, generation]() {
+                    return phone_ai_mode_.load() && generation == phone_ai_generation_.load();
+                };
+                if (opened && current()) {
+                    phone_ai_cloud_ready_.store(true);
                     connection->SendStartListening(kListeningModeAutoStop);
                     phone_ai_listening_.store(true);
-                    ESP_LOGI(TAG, "PHONE_AI reply_drained listen_resumed epoch=%lu",
-                             (unsigned long)generation);
                     Schedule([this, generation]() {
                         if (generation == phone_ai_generation_ && phone_ai_mode_) {
                             SetPhoneAiState(PhoneAiState::Listening);
                             Board::GetInstance().GetDisplay()->SetStatus("电话 AI 聆听");
                         }
                     });
+                    ESP_LOGI(
+                        TAG,
+                        "PHONE_AI route=active cloud=ready epoch=%lu input=phone_hfp output=hfp",
+                        (unsigned long)generation);
                 }
-                vTaskDelay(pdMS_TO_TICKS(10));
-            }
-            phone_ai_listening_.store(false);
-            phone_ai_cloud_ready_.store(false);
-            connection->CloseAudioChannel();
-            ESP_LOGI(TAG, "PHONE_AI worker_stopped reason=%s epoch=%lu uplink=%lu failed=%lu",
-                     reason, (unsigned long)generation, (unsigned long)sent,
-                     (unsigned long)send_failed);
-            Schedule([this, generation, failure]() {
-                phone_ai_worker_active_ = false;
-                if (generation == phone_ai_generation_) {
-                    phone_ai_mode_.store(false);
-                    phone_bridge_->SetAiRoute(false);
-                    audio_service_.EnablePcmCapture(false);
-                    SetPhoneAiState(PhoneAiState::Failed, failure);
-                    Board::GetInstance().GetDisplay()->SetStatus("电话 AI 断开");
-                } else if (phone_call_active_) {
-                    StartPhoneAi();
-                } else {
-                    audio_service_.EnableWakeWordDetection(true);
-                    Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+                uint32_t sent = 0, send_failed = 0;
+                const char* reason = opened ? "call_ended" : "cloud_open_failed";
+                auto failure = opened ? PhoneAiFailure::None : PhoneAiFailure::CloudConnect;
+                while (opened && current()) {
+                    // Preserve the first bridge failure before route cleanup resets it.
+                    const auto audio_failure = phone_bridge_->AiAudioFailure();
+                    if (!connection->IsAudioChannelOpened() ||
+                        audio_failure != PhoneAiFailure::None) {
+                        failure = audio_failure != PhoneAiFailure::None
+                                      ? audio_failure
+                                      : PhoneAiFailure::CloudDisconnected;
+                        reason = audio_failure != PhoneAiFailure::None ? "audio_path_failed"
+                                                                       : "cloud_disconnected";
+                        break;
+                    }
+                    auto packet = phone_bridge_->PopPhoneUplink();
+                    if (packet && phone_ai_listening_.load()) {
+                        if (connection->SendAudio(std::move(packet))) {
+                            if (++sent == 1 || sent % 250 == 0)
+                                ESP_LOGI(TAG,
+                                         "PHONE_AI cloud_uplink_packets=%lu failed=%lu epoch=%lu "
+                                         "stack_free=%u",
+                                         (unsigned long)sent, (unsigned long)send_failed,
+                                         (unsigned long)generation,
+                                         unsigned(uxTaskGetStackHighWaterMark(nullptr)));
+                        } else
+                            ++send_failed;
+                    }
+                    if (phone_ai_reply_done_.load() && phone_bridge_->AiPlaybackIdle()) {
+                        phone_ai_reply_done_.store(false);
+                        // Discard queued callers' audio captured during the reply: the
+                        // first release is half duplex, with a fresh listening turn.
+                        while (phone_bridge_->PopPhoneUplink()) {
+                        }
+                        connection->SendStartListening(kListeningModeAutoStop);
+                        phone_ai_listening_.store(true);
+                        ESP_LOGI(TAG, "PHONE_AI reply_drained listen_resumed epoch=%lu",
+                                 (unsigned long)generation);
+                        Schedule([this, generation]() {
+                            if (generation == phone_ai_generation_ && phone_ai_mode_) {
+                                SetPhoneAiState(PhoneAiState::Listening);
+                                Board::GetInstance().GetDisplay()->SetStatus("电话 AI 聆听");
+                            }
+                        });
+                    }
+                    vTaskDelay(pdMS_TO_TICKS(10));
                 }
-            });
-        })) {
+                phone_ai_listening_.store(false);
+                phone_ai_cloud_ready_.store(false);
+        // Stop media immediately, but leave the old session receive-only for
+        // at most one second so final transcriptions can reach its record.
+#if CONFIG_PHONE_RECORDS
+                if (opened && failure == PhoneAiFailure::None) {
+                    const auto until = esp_timer_get_time() + 1000000;
+                    while (!phone_call_active_.load() && connection->IsAudioChannelOpened() &&
+                           esp_timer_get_time() < until)
+                        vTaskDelay(pdMS_TO_TICKS(10));
+                }
+#endif
+                connection->CloseAudioChannel();
+                phone_ai_transcript_call_id_.store(0);
+                ESP_LOGI(TAG, "PHONE_AI worker_stopped reason=%s epoch=%lu uplink=%lu failed=%lu",
+                         reason, (unsigned long)generation, (unsigned long)sent,
+                         (unsigned long)send_failed);
+                Schedule([this, generation, failure]() {
+                    phone_ai_worker_active_ = false;
+                    if (generation == phone_ai_generation_) {
+                        phone_ai_mode_.store(false);
+                        phone_bridge_->SetAiRoute(false);
+                        audio_service_.EnablePcmCapture(false);
+                        SetPhoneAiState(PhoneAiState::Failed, failure);
+                        Board::GetInstance().GetDisplay()->SetStatus("电话 AI 断开");
+                    } else if (phone_call_active_) {
+                        StartPhoneAi();
+                    } else {
+                        audio_service_.EnableWakeWordDetection(true);
+                        Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+                    }
+                });
+            })) {
         phone_ai_mode_.store(false);
         phone_ai_worker_active_ = false;
         phone_bridge_->SetAiRoute(false);

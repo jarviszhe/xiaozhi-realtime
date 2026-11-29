@@ -36,6 +36,7 @@ constexpr unsigned kRecycleBatch = 8, kBundleFiles = 128;
 // Keep the storage identity through a short control reconnect. This does not
 // extend the phone/media lease or declare the interrupted speech successful.
 constexpr int64_t kRecordStateGraceUs = 30000000;
+constexpr int64_t kTranscriptGraceUs = 1000000;
 const char* SaveName(CallSaveState s) {
     static const char* names[] = {"unavailable", "ready",      "recording", "saving",
                                   "saved",       "incomplete", "failed"};
@@ -241,6 +242,9 @@ struct CallRecords::Impl {
     bool mounted = false, active = false, state_interrupted = false;
     uint32_t call_id = 0, serial = 0, total = 0;
     uint32_t next_token = 0;
+    // The queue lock protects the text producer identity independently of PCM.
+    uint32_t text_token = 0, text_call_id = 0, closing_token = 0;
+    int64_t text_began_us = 0, text_deadline_us = 0;
     int64_t fresh_us = 0, sync_us = 0;
     std::string base;
     CallRecordInfo current;
@@ -305,7 +309,8 @@ struct CallRecords::Impl {
         return mounted;
     }
     bool Protected(const char* id) const {
-        return (active && !strcmp(current.id, id)) || (post_running && !strcmp(post_id, id)) ||
+        return ((active || texts) && !strcmp(current.id, id)) ||
+               (post_running && !strcmp(post_id, id)) ||
                (playback_id[0] && !strcmp(playback_id, id));
     }
     // FatFS has no symlinks. Reject them on host filesystems as well.
@@ -543,7 +548,7 @@ struct CallRecords::Impl {
         printf("RECORDS_DELETE id=%s success=%d error=%s\n", id, !error, error ? error : "none");
     }
     void Mount() {
-        if (active || post_running)
+        if (active || post_running || texts)
             return;
         std::lock_guard<std::mutex> files(file_mutex);
         ClosePlayback();
@@ -648,11 +653,6 @@ struct CallRecords::Impl {
                 r.duration_ms = largest / 16;
                 r.audio_available = audio && largest > 0;
                 ok = WriteJson(Path(next, "meta.json"), InfoJson(r));
-            }
-            if (r.save == CallSaveState::Failed && !r.audio_available &&
-                !strcmp(r.summary_state, "pending")) {
-                Copy(r.summary_state, "failed");
-                ok &= WriteJson(Path(next, "meta.json"), InfoJson(r));
             }
             char entry[kIndexSize]{};
             memcpy(entry, next, 17);
@@ -815,6 +815,7 @@ struct CallRecords::Impl {
         heap_caps_free(text);
     }
     void Begin(const phone_status_t& p, uint32_t duration) {
+        FinalizeTexts();
         ClosePlayback();
         current = {};
         current.gap_details_available = true;
@@ -879,6 +880,13 @@ struct CallRecords::Impl {
         if (!++next_token)
             ++next_token;
         token.store(next_token);
+        {
+            std::lock_guard<std::mutex> lock(queue_mutex);
+            text_token = texts ? next_token : 0;
+            text_call_id = p.call_id;
+            text_began_us = began_us.load();
+            text_deadline_us = 0;
+        }
         Publish();
         ESP_LOGI(kTag, "begin id=%s call_id=%lu state=%s", current.id, (unsigned long)call_id,
                  SaveName(current.save));
@@ -896,7 +904,9 @@ struct CallRecords::Impl {
         return true;
     }
     void Consume(const Event& e, uint32_t finishing_token = 0) {
-        if (!active || e.token != (finishing_token ? finishing_token : token.load()))
+        const auto expected = finishing_token ? finishing_token : token.load();
+        if (e.type < 2 ? (!active || e.token != expected)
+                       : (e.token != expected && (active || e.token != closing_token)))
             return;
         if (e.type < 2) {
             if (current.save == CallSaveState::Failed)
@@ -1026,8 +1036,7 @@ struct CallRecords::Impl {
             const uint64_t target =
                 std::max<uint64_t>(uint64_t(duration) * 16, std::max(written[0], written[1]));
             const uint64_t extra = (target - written[0] + target - written[1]) * 2;
-            ok = EnsureSpace(extra) && Pad(0, target) && Pad(1, target) && Header(0) && Header(1) &&
-                 Sync(texts);
+            ok = EnsureSpace(extra) && Pad(0, target) && Pad(1, target) && Header(0) && Header(1);
             if (!ok && !current.error[0] && view.free_bytes < kReserveBytes + extra)
                 Copy(current.error, "storage_full");
         }
@@ -1036,9 +1045,12 @@ struct CallRecords::Impl {
                 ok &= fclose(f) == 0;
                 f = nullptr;
             }
-        if (texts) {
-            ok &= fclose(texts) == 0;
-            texts = nullptr;
+        if (texts && !Sync(texts) && !current.error[0])
+            Copy(current.error, "transcript_write_failed");
+        {
+            std::lock_guard<std::mutex> lock(queue_mutex);
+            closing_token = old;
+            text_deadline_us = esp_timer_get_time() + kTranscriptGraceUs;
         }
         current.dropped_frames = dropped.load();
         current.text_drops = text_drops.load();
@@ -1052,21 +1064,20 @@ struct CallRecords::Impl {
                                              : 0;
         const bool ended_early =
             current.missing_tail_ms[0] > 1000 || current.missing_tail_ms[1] > 1000;
-        if (!current.audio_available)
+        // Text summaries remain eligible even when independent audio saving fails.
+        if (!mounted)
             Copy(current.summary_state, "failed");
         if (!ok)
             current.save = CallSaveState::Failed;
-        else if (interrupted || current.dropped_frames || current.text_drops ||
-                 current.gap_samples > 3200 || !current.captured_samples[0] ||
-                 !current.captured_samples[1] || ended_early) {
+        else if (interrupted || current.dropped_frames || current.gap_samples > 3200 ||
+                 !current.captured_samples[0] || !current.captured_samples[1] || ended_early) {
             current.save = CallSaveState::Incomplete;
             if (!current.error[0])
                 Copy(current.error, interrupted ? "call_state_lost"
                                     : !current.captured_samples[0] || !current.captured_samples[1]
                                         ? "missing_media"
-                                    : ended_early        ? "media_ended_early"
-                                    : current.text_drops ? "transcript_drops"
-                                                         : "audio_gaps");
+                                    : ended_early ? "media_ended_early"
+                                                  : "audio_gaps");
         } else
             current.save = CallSaveState::Saved;
         if (!ok && !current.error[0])
@@ -1080,6 +1091,35 @@ struct CallRecords::Impl {
         ESP_LOGI(kTag, "end id=%s save=%s duration_ms=%lu drops=%lu gaps=%lu", current.id,
                  SaveName(current.save), (unsigned long)duration,
                  (unsigned long)current.dropped_frames, (unsigned long)current.gap_samples);
+    }
+    void FinalizeTexts() {
+        if (!texts)
+            return;
+        uint32_t old;
+        {
+            std::lock_guard<std::mutex> lock(queue_mutex);
+            old = text_token;
+            text_token = 0;
+            text_call_id = 0;
+            text_deadline_us = 0;
+        }
+        DrainFinished(old);
+        bool ok = Sync(texts);
+        ok &= fclose(texts) == 0;
+        texts = nullptr;
+        closing_token = 0;
+        current.text_drops = text_drops.load();
+        Copy(current.transcription_state, "live_final");
+        if (!ok && !current.error[0])
+            Copy(current.error, "transcript_write_failed");
+        if (!WriteJson(Path(current.id, "meta.json"), InfoJson(current))) {
+            std::lock_guard<std::mutex> lock(mutex);
+            Copy(view.storage_error, "metadata_commit_failed");
+        }
+        ESP_LOGI(kTag, "transcript_finalized id=%s source=realtime_final drops=%lu synced=%d",
+                 current.id, (unsigned long)current.text_drops, ok);
+        Publish();
+        LoadPage(0);
     }
     void DrainFinished(uint32_t old) {
         DrainAudio(old);
@@ -1127,6 +1167,11 @@ struct CallRecords::Impl {
         }
     }
     void Postprocess() {
+        if (!active && texts) {
+            if (esp_timer_get_time() < text_deadline_us)
+                return;
+            FinalizeTexts();
+        }
         // Defer SD scans, metadata commits and new cloud work until replay ends.
         if (playback_files[0] || playback_files[1])
             return;
@@ -1145,14 +1190,9 @@ struct CallRecords::Impl {
         if (ready) {
             CallRecordInfo record;
             if (ReadInfo(Path(id, "meta.json"), record)) {
-                Copy(record.transcription_state,
-                     result.transcript_complete
-                         ? (record.save == CallSaveState::Saved ? "complete"
-                                                                : "complete_with_audio_gaps")
-                     : result.canceled ? "pending"
-                                       : "partial_asr_failed");
                 Copy(record.summary_state, result.summary_complete ? "complete"
                                            : result.canceled       ? "pending"
+                                           : result.empty          ? "empty"
                                                                    : "failed");
                 if (result.summary_complete) {
                     Copy(record.summary, result.summary.c_str());
@@ -1184,7 +1224,7 @@ struct CallRecords::Impl {
                 post_scan_offset = 0;
             post_running = false;
         }
-        if (post_running || active || !mounted)
+        if (post_running || active || texts || !mounted)
             return;
         phone_status_t p{};
         int64_t age;
@@ -1196,8 +1236,7 @@ struct CallRecords::Impl {
         if (post_scan_offset >= total)
             return;
         CallRecordInfo record;
-        if (!Indexed(post_scan_offset++, record) || !record.audio_available ||
-            strcmp(record.summary_state, "pending"))
+        if (!Indexed(post_scan_offset++, record) || strcmp(record.summary_state, "pending"))
             return;
         AliyunRealtimeConfig config;
         {
@@ -1205,16 +1244,12 @@ struct CallRecords::Impl {
             config = cloud_config;
             Copy(post_id, record.id);
         }
-        if (!config.IsReady()) {
-            --post_scan_offset;
-            return;
-        }
         post_cancel = false;
         post_running = true;
         const auto directory = base + "/" + record.id;
         if (!StartBackgroundWork("call_cloud", 28672, 1, [this, directory, config] {
-                auto result =
-                    ProcessCallRecording(directory, config, [this] { return post_cancel.load(); });
+                auto result = SummarizeCallTranscript(directory, config,
+                                                      [this] { return post_cancel.load(); });
                 std::lock_guard<std::mutex> lock(mutex);
                 post_result = std::move(result);
                 post_ready = true;
@@ -1545,19 +1580,23 @@ void CallRecords::Capture(bool outgoing, const int16_t* samples, size_t count, u
     }
 #endif
 }
-void CallRecords::Transcript(bool user, const char* text, bool final) {
+void CallRecords::Transcript(bool user, const char* text, bool final, uint32_t expected_call_id) {
 #if CONFIG_PHONE_RECORDS
     auto* p = impl_;
-    if (!p || !text || !*text || !p->token.load())
+    if (!p || !text || !*text)
         return;
     std::lock_guard<std::mutex> lock(p->queue_mutex);
-    if (!p->token.load() || p->count >= kTextSlots || strlen(text) >= sizeof(Impl::Event::text)) {
+    const auto now = esp_timer_get_time();
+    if (!p->text_token || (expected_call_id && p->text_call_id != expected_call_id) ||
+        (p->text_deadline_us && now >= p->text_deadline_us))
+        return;
+    if (p->count >= kTextSlots || strlen(text) >= sizeof(Impl::Event::text)) {
         ++p->text_drops;
         return;
     }
     auto& e = p->queue[(p->head + p->count++) % kTextSlots];
-    e.token = p->token.load();
-    e.ms = std::max<int64_t>(0, (esp_timer_get_time() - p->began_us) / 1000);
+    e.token = p->text_token;
+    e.ms = std::max<int64_t>(0, (now - p->text_began_us) / 1000);
     e.type = final ? (user ? 2 : 3) : (user ? 4 : 5);
     Copy(e.text, text);
 #endif
