@@ -49,6 +49,24 @@ config GATEWAY_DEBUG_COMMANDS
     depends on GATEWAY_MANAGER
     default n
 
+config PHONE_ESPNOW_PROBE
+    bool "Enable bounded ESP-NOW coexistence load probe"
+    depends on GATEWAY_MANAGER && IDF_TARGET_ESP32S3
+    default n
+
+config PHONE_ESPNOW_MEDIA
+    bool "Use ESP-NOW for phone bridge media"
+    depends on PHONE_BRIDGE && GATEWAY_MANAGER && IDF_TARGET_ESP32S3
+    default n
+
+config PHONE_REPLY_STREAM
+    bool "Forward cloud replies immediately to the phone gateway"
+    depends on PHONE_ESPNOW_MEDIA && SPIRAM
+    default y
+    help
+        The paired gateway buffers staged replies and owns the output clock.
+        Requires a gateway with GATEWAY_REPLY_STREAM enabled.
+
 config PHONE_RECORDS
     bool "SD phone recordings and call history"
     depends on GATEWAY_MANAGER && ALIYUN_REALTIME && SPIRAM

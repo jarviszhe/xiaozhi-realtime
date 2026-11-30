@@ -38,6 +38,10 @@ int main() {
     assert(!WavHeader(header, kMaxSamples + 1));
     assert(FramePosition(1600, 180) == 1600); // coex jitter does not erase frames
     assert(FramePosition(1600, 400) == 6400); // sustained absence gets explicit silence
+    assert(!MediaEndedEarly(2, 172, 8055)); // reply-offer tap is idle after a reply
+    assert(MediaEndedEarly(2, 1200, 8055)); // caller loss is still a failure
+    assert(MediaEndedEarly(1, 172, 8055)); // continuous legacy output remains checked
+    assert(MediaEndedEarly(0, 172, 8055)); // old records keep their original rule
     MediaClock clock;
     assert(clock.Position(1, 7, 0xfffffffe, 100) == 1600);
     assert(clock.Position(1, 7, 0xffffffff, 400) == 1920); // delayed consecutive packet

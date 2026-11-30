@@ -100,6 +100,7 @@ cJSON* InfoJson(const CallRecordInfo& r) {
     cJSON_AddNumberToObject(j, "schema", 1);
     cJSON_AddStringToObject(j, "id", r.id);
     cJSON_AddNumberToObject(j, "call_id", r.call_id);
+    cJSON_AddBoolToObject(j, "assistant_tail_check_required", r.audio_tap_version < 2);
     for (unsigned t = 0; t < 2; ++t) {
         cJSON_AddNumberToObject(j, t ? "assistant_first_media_ms" : "caller_first_media_ms",
                                 r.first_media_ms[t]);
@@ -136,8 +137,13 @@ cJSON* InfoJson(const CallRecordInfo& r) {
         cJSON_AddStringToObject(j, "caller_audio_source",
                                 "received_gateway_pcm_after_transport_decode");
         cJSON_AddStringToObject(j, "assistant_audio_source",
-                                "sent_gateway_pcm_after_transport_decode");
-        cJSON_AddStringToObject(j, "audio_timeline", "hfap_sequence_with_actual_missing_packets");
+                                r.audio_tap_version >= 2
+                                    ? "offered_reply_pcm_including_staged_cancelled_audio"
+                                    : "sent_gateway_pcm_after_transport_decode");
+        cJSON_AddStringToObject(j, "audio_timeline",
+                                r.audio_tap_version >= 2
+                                    ? "reply_offer_sequence_before_gateway_playout"
+                                    : "hfap_sequence_with_actual_missing_packets");
     }
     cJSON_AddNumberToObject(j, "text_drops", r.text_drops);
     cJSON_AddNumberToObject(j, "queue_peak", r.queue_peak);
@@ -240,6 +246,8 @@ struct CallRecords::Impl {
     char requested_id[18]{};
     uint32_t requested_offset = 0;
     bool mounted = false, active = false, state_interrupted = false;
+    int64_t next_mount_retry_us = 0;
+    uint32_t mount_retry_ms = 5000;
     uint32_t call_id = 0, serial = 0, total = 0;
     uint32_t next_token = 0;
     // The queue lock protects the text producer identity independently of PCM.
@@ -550,6 +558,7 @@ struct CallRecords::Impl {
     void Mount() {
         if (active || post_running || texts)
             return;
+        next_mount_retry_us = 0;
         std::lock_guard<std::mutex> files(file_mutex);
         ClosePlayback();
         if (mounted)
@@ -580,6 +589,13 @@ struct CallRecords::Impl {
             LoadPage(0);
         } else {
             current.save = CallSaveState::Unavailable;
+        }
+        if (mounted) {
+            next_mount_retry_us = 0;
+            mount_retry_ms = 5000;
+        } else if (!error.compare(0, 9, "sd_mount_")) {
+            next_mount_retry_us = esp_timer_get_time() + int64_t(mount_retry_ms) * 1000;
+            mount_retry_ms = std::min<uint32_t>(mount_retry_ms * 3, 60000);
         }
         Publish();
         ESP_LOGI(kTag, "mount=%d error=%s total=%lu", mounted, error.c_str(), (unsigned long)total);
@@ -827,7 +843,11 @@ struct CallRecords::Impl {
         last_drain_us = 0;
         call_id = p.call_id;
         current.call_id = p.call_id;
+#if CONFIG_PHONE_REPLY_STREAM
+        current.audio_tap_version = 2;
+#else
         current.audio_tap_version = 1;
+#endif
         active = true;
         state_interrupted = false;
         began_us = esp_timer_get_time() - int64_t(duration) * 1000;
@@ -1057,13 +1077,14 @@ struct CallRecords::Impl {
         current.queue_peak = queue_peak.load();
         current.audio_available = ok && written[0] && written[1];
         // Final padding makes equal-length WAVs, not evidence of captured media.
-        // Allow a one-second teardown tail; longer absence must remain visible.
+        // Preserve both idle-tail measurements. Version 2 assistant offers
+        // legitimately end before hangup; only continuous streams require a tail.
         for (unsigned t = 0; t < 2; ++t)
             current.missing_tail_ms[t] = duration > current.last_media_end_ms[t]
                                              ? duration - current.last_media_end_ms[t]
                                              : 0;
-        const bool ended_early =
-            current.missing_tail_ms[0] > 1000 || current.missing_tail_ms[1] > 1000;
+        const bool ended_early = call_record::MediaEndedEarly(
+            current.audio_tap_version, current.missing_tail_ms[0], current.missing_tail_ms[1]);
         // Text summaries remain eligible even when independent audio saving fails.
         if (!mounted)
             Copy(current.summary_state, "failed");
@@ -1496,6 +1517,12 @@ struct CallRecords::Impl {
                 Mount();
             else if (r == Request::Delete)
                 DeleteRecord(id);
+            if (!mounted && next_mount_retry_us && esp_timer_get_time() >= next_mount_retry_us &&
+                !active && !post_running && !texts && !playback_files[0] && !playback_files[1]) {
+                ESP_LOGW(kTag, "retrying SD mount after transient failure");
+                next_mount_retry_us = 0;
+                Mount();
+            }
             Playback();
             // Playback deadlines take precedence over idle maintenance. During a
             // call Flush performs the same check every two seconds.

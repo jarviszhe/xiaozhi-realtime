@@ -12,6 +12,13 @@ constexpr size_t kFrameSamples = 320;
 // JSON escaping can expand each byte to six bytes; ASR text is bounded to 3071.
 constexpr size_t kJsonLineBytes = 20 * 1024;
 
+inline bool MediaEndedEarly(unsigned tap_version, uint32_t caller_tail_ms,
+                            uint32_t assistant_tail_ms) {
+    // Version 2 records reply offers, which stop between cloud replies. The
+    // caller stream still runs through the call and retains its tail check.
+    return caller_tail_ms > 1000 || (tap_version < 2 && assistant_tail_ms > 1000);
+}
+
 inline bool ReadLine(FILE* file, char* buffer, size_t capacity, bool& invalid) {
     if (!file || !std::fgets(buffer, capacity, file)) {
         invalid |= file && std::ferror(file);

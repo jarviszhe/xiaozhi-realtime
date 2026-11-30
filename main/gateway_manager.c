@@ -22,6 +22,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "espnow_media.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -45,7 +46,11 @@
 #define GM_SERVICE 0xFFF0
 #define GM_CHAR 0xFFF1
 #define GM_PORT 39002
+#if CONFIG_PHONE_ESPNOW_MEDIA
+#define GM_MEDIA_PORT 0
+#else
 #define GM_MEDIA_PORT 39001
+#endif
 #define GM_NS "gateway_pair"
 #define GM_MAX_PEERS 8
 enum {
@@ -403,6 +408,36 @@ bool gateway_manager_ready(void) {
     xSemaphoreGive(s_mutex);
     return ready;
 }
+bool gateway_manager_peer_mac(uint8_t peer_mac[6]) {
+    if (!s_mutex || !peer_mac)
+        return false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool bound = s_bound;
+    if (bound)
+        memcpy(peer_mac, s_binding.peer, 6);
+    xSemaphoreGive(s_mutex);
+    return bound;
+}
+bool gateway_manager_espnow_peer(uint8_t peer_mac[6], uint8_t keys[32]) {
+    if (!s_mutex || !peer_mac || !keys)
+        return false;
+    uint8_t binding_key[32];
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool bound = s_bound;
+    if (bound) {
+        memcpy(peer_mac, s_binding.peer, 6);
+        memcpy(binding_key, s_binding.key, sizeof(binding_key));
+    }
+    xSemaphoreGive(s_mutex);
+    if (!bound)
+        return false;
+    static const char label[] = "xiaozhi-espnow-media-v1";
+    bool ok = hmac(binding_key, label, sizeof(label) - 1, keys);
+    mbedtls_platform_zeroize(binding_key, sizeof(binding_key));
+    if (!ok)
+        mbedtls_platform_zeroize(keys, 32);
+    return ok;
+}
 uint8_t gateway_manager_peer_audio_codecs(void) {
     if (!s_mutex)
         return 1;
@@ -452,6 +487,17 @@ static void status(void) {
         (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
 }
 static bool enqueue(event_t* event) { return s_queue && xQueueSend(s_queue, event, 0) == pdTRUE; }
+
+static void poll_espnow_control(void) {
+    // Legacy GEC1/GES1 frames have no management epoch and cannot authorize
+    // state or commands. Drain them without publishing; GEM1 owns authority.
+    espnow_control_frame_t frame;
+    phone_status_t phone;
+    while (espnow_media_receive_control(&frame) > 0) {
+    }
+    while (espnow_media_receive_phone_status(&phone) > 0) {
+    }
+}
 bool gateway_manager_command(const char* line) {
     if (strncmp(line, "gateway ", 8))
         return false;
@@ -1429,7 +1475,14 @@ done:
     enqueue(&lost);
     return authenticated_ready;
 }
+#if CONFIG_PHONE_ESPNOW_MEDIA || CONFIG_GATEWAY_MEDIA_ESPNOW
+#include "espnow_manager_impl.h"
+#endif
 static void control_worker(void* arg) {
+#if CONFIG_PHONE_ESPNOW_MEDIA || CONFIG_GATEWAY_MEDIA_ESPNOW
+    espnow_control_worker(arg);
+    return;
+#endif
     // RAM-only last authenticated address. Always repeat the full handshake.
     uint32_t cached_ip = 0;
     uint8_t cached_peer[6] = {0};
@@ -1620,18 +1673,9 @@ static void worker(void* arg) {
         s_hooks.configure(s_binding.ssid, s_binding.password);
     while (true) {
         gateway_alloc_diag_poll();
+        if (espnow_media_ready())
+            poll_espnow_control();
         event_t e;
-        if (s_host) {
-            xSemaphoreTake(s_mutex, portMAX_DELAY);
-            bool expired = phone_request_expire(&s_phone_request, now_ms());
-            phone_request_t request = s_phone_request;
-            xSemaphoreGive(s_mutex);
-            if (expired) {
-                ESP_LOGW(TAG, "PHONE_COMMAND_END command=%u request=%u result=timeout",
-                         request.last_command, request.sequence);
-                peer(0, false);
-            }
-        }
         if (xQueueReceive(s_queue, &e, pdMS_TO_TICKS(20)) == pdTRUE) {
             if (e.kind == E_COMMAND)
                 process_command(&e);

@@ -73,6 +73,16 @@ def last_ui():
         time.sleep(.05)
     raise TimeoutError('fresh UI status not received')
 
+def last_gateway():
+    sent=command('gateway status')['time']; deadline=time.monotonic()+5
+    while time.monotonic()<deadline:
+        rows=api('tail',{'port':'COM3','count':1000})
+        for row in reversed(rows):
+            if row['time']>=sent and row['line'].startswith('GATEWAY '):
+                return json.loads(row['line'].split(' ',1)[1])
+        time.sleep(.05)
+    raise TimeoutError('fresh gateway status not received')
+
 def phone_status(port='COM3'):
     sent=command('phone status',port)['time']
     deadline=time.monotonic()+4
@@ -96,6 +106,7 @@ def transcripts():
         time.sleep(.1)
     raise TimeoutError('ui transcripts requires a supporting firmware')
 def run(args):
+    gateway_status_command = 'status sco' if getattr(args, 'gateway_short_status', False) else 'status'
     out=args.output; out.mkdir(parents=True,exist_ok=False)
     events=[]
     def event(kind,**kw):
@@ -106,12 +117,14 @@ def run(args):
     restore_auto_off=False; control_failure=None
     try:
         require_android()
-        command('ui home'); event('before',ui=last_ui()); command('status','COM5')
+        command('ui home'); event('before',ui=last_ui()); command(gateway_status_command,'COM5')
         command('wifi status','COM5'); command('gateway status')
         deadline=time.monotonic()+30
         while time.monotonic()<deadline:
             ui=last_ui()
-            if ' hfp=3 ' in ui and ' ready=1 ' in ui and ' fresh=1 ' in ui: break
+            # Idle Android has no SCO link yet. HFP becomes 3 only after the
+            # injected call and hfptest activity establish the media session.
+            if ' ready=1 ' in ui and ' fresh=1 ' in ui: break
             time.sleep(1)
         else: raise TimeoutError('preflight: HFP and authenticated gateway not ready')
         phone=phone_status()
@@ -123,12 +136,46 @@ def run(args):
             restore_auto_off=True
             set_auto_answer(True)
             event('auto_answer_temporarily_enabled')
+        # Re-establish the classic HFP SLC after a board or phone reset. The
+        # local Telecom call can be created while Bluetooth is disconnected,
+        # but the media activity cannot start until the target HFP profile is
+        # connected.
+        action('hfptest','connect','--es','address',args.hfp_address)
+        event('hfp_connect_requested',address=args.hfp_address)
+        deadline=time.monotonic()+30
+        while time.monotonic()<deadline:
+            ui=last_ui()
+            if ' hfp=3 ' in ui and ' ready=1 ' in ui and ' fresh=1 ' in ui:
+                break
+            time.sleep(1)
+        else:
+            raise TimeoutError('HFP SLC did not connect: '+ui)
         start=time.time(); owns_call=True; action('calltest','incoming'); event('incoming')
+        # Telecom owns SCO for call_media sessions. Wait for the local call's
+        # automatic answer to establish hfp=3 before opening the test app;
+        # starting it while the call is merely ringing is rejected by Android.
         # A prior failed call can leave its error visible until this call is
         # actually answered. Do not treat that old page as a new cloud failure
         # while Android is still delivering the asynchronous incoming event.
         incoming_at=time.monotonic(); new_ai_started=False
         deadline=incoming_at+30
+        while time.monotonic()<deadline:
+            ui=last_ui()
+            gateway=last_gateway()
+            # hfp=3 means the HFP profile is connected; call_media also
+            # requires Telecom's SCO route to be active on Android.
+            if (' hfp=3 ' in ui and gateway.get('remote_sco') in (2, 3) and
+                gateway.get('remote_fresh')): break
+            if any(token in ui for token in (' ai=2 ', ' ai=4 ', ' ai=5 ')):
+                new_ai_started=True
+            if ' ai=6 ' in ui and (new_ai_started or time.monotonic()-incoming_at>10):
+                raise RuntimeError('AI failed: '+ui)
+            time.sleep(1)
+        else: raise TimeoutError('HFP media did not become active: '+ui)
+        started=True
+        action('hfptest','start','--ez','call_media','true','--ei','seconds',str(args.seconds+65),'--ei','rate','16000','--ei','frequency','0','--es','session',session,'--ei','volume_percent','80')
+        event('media_started')
+        deadline=time.monotonic()+30
         while time.monotonic()<deadline:
             ui=last_ui()
             if ' ai=3 ' in ui: break
@@ -137,12 +184,8 @@ def run(args):
             if ' ai=6 ' in ui and (new_ai_started or time.monotonic()-incoming_at>10):
                 raise RuntimeError('AI failed: '+ui)
             time.sleep(1)
-        else: raise TimeoutError('AI not listening')
+        else: raise TimeoutError('AI not listening: '+ui)
         event('listening',ui=ui)
-        # The app may receive start even if ADB loses its reply; cleanup still
-        # owns that attempted media session.
-        started=True
-        action('hfptest','start','--ez','call_media','true','--ei','seconds',str(args.seconds+65),'--ei','rate','16000','--ei','frequency','0','--es','session',session,'--ei','volume_percent','80')
         time.sleep(2); begin=time.monotonic(); turn=0; next_turn=0
         for service in ('audio','media.audio_policy','telecom'):
             (out/('android-'+service+'.txt')).write_text(adb('shell','dumpsys',service),encoding='utf8')
@@ -167,7 +210,7 @@ def run(args):
                     event('speak',turn=turn,prompt=prompt,elapsed=elapsed,ui=ui)
                     turn+=1; next_turn=elapsed+30
                 else: event('waiting_reply',ui=ui,elapsed=elapsed); next_turn=elapsed+3
-            command('gateway status'); command('status','COM5')
+            command('gateway status'); command(gateway_status_command,'COM5')
             time.sleep(4)
         event('load_end',elapsed=time.monotonic()-begin,turns=turn,ui=last_ui())
         deadline=time.monotonic()+35
@@ -183,7 +226,7 @@ def run(args):
             except Exception as exc: event('screenshot_failed',error=str(exc))
         hangup=time.time(); command('ui click hangup'); event('hangup'); time.sleep(8)
         action('hfptest','stop'); started=False; time.sleep(2)
-        event('after_hangup',ui=last_ui()); command('gateway status'); command('status','COM5')
+        event('after_hangup',ui=last_ui()); command('gateway status'); command(gateway_status_command,'COM5')
     except Exception as exc:
         error=str(exc); event('bench_error',error=error)
         # Preserve the failing call before any cleanup can tear down SCO.
@@ -192,7 +235,7 @@ def run(args):
             for diagnostic in range(3):
                 try:
                     event('failure_observation',sample=diagnostic,ui=last_ui())
-                    command('gateway status'); command('status','COM5')
+                    command('gateway status'); command(gateway_status_command,'COM5')
                 except Exception as diagnostic_error:
                     event('diagnostic_failed',service='serial',error=str(diagnostic_error))
                 time.sleep(4)
@@ -250,13 +293,16 @@ if __name__=='__main__':
     p.add_argument('--log',type=Path,required=True)
     p.add_argument('--adb',type=Path,required=True)
     p.add_argument('--phone',required=True)
+    p.add_argument('--hfp-address',default='58:2A:BD:D5:C5:EE')
     p.add_argument('--monitor',default='http://127.0.0.1:7330')
     p.add_argument('--seconds',type=int,default=300)
+    p.add_argument('--gateway-short-status',action='store_true',
+        help='Collect checked SCO snapshots only; requires gateway status sco support')
     p.add_argument('--screenshot',action='store_true')
     p.add_argument('--collect-after-control-failure',action='store_true',
         help='Keep collecting the requested duration after stale control status; verdict remains FAIL')
     a=p.parse_args()
-    if a.seconds<20: p.error('--seconds must be at least 20')
+    if not 20 <= a.seconds <= 300: p.error('--seconds must be between 20 and 300 (user test limit)')
     if not a.log.is_file(): p.error('--log must be an existing serial-COM3.jsonl file')
     if not a.log.with_name('serial-COM5.jsonl').is_file():
         p.error('the same monitor directory must contain serial-COM5.jsonl')

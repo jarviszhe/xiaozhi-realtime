@@ -25,6 +25,8 @@ Read the closest existing implementation before adding a new one. Prefer the nar
 ## Required Rules
 
 - Preserve unrelated worktree changes and keep patches focused.
+- User test-duration limit (2026-11-30): each physical media test must be at most 5 minutes. Do not run the historical 30-minute test plan for this task.
+- ESP32/S3 phone bridge requirements (user reaffirmed 2026-11-30): all inter-board audio and in-call control must use ESP-NOW, remain wireless, and require no additional chips. The user explicitly permits BLE plus physical-button authorization for the first binding; after binding, recovery, status, audio and phone control use ESP-NOW. Bluetooth SCO bad-frame rate must be strictly below 1% under the actual simultaneous media/control load. These are mandatory acceptance gates for every candidate, including latency optimizations; do not replace them with ESP-NOW delivery counts or inherit an old firmware's PASS. Record AP association state and verify any change against these gates. See `designv1/esp32-hfp-s3-realtime-design.md` section 0; current 9–11% results are not accepted.
 - A build must export exactly one board factory through `DECLARE_BOARD(...)`.
 - Never alter an existing board's pins to support different hardware. Add a uniquely named board or release variant; board identity affects OTA compatibility.
 - Core code depends on `Board` interfaces, never a concrete board class or board `config.h`.

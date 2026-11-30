@@ -14,6 +14,9 @@ struct AudioStreamPacket {
     uint32_t timestamp = 0;
     uint32_t playback_id = 0;
     uint32_t media_position_ms = 0;
+    // Optional phone ingress identity for diagnostics; never serialized by transports.
+    uint64_t phone_media_session = 0;
+    uint32_t phone_media_generation = 0, phone_media_sequence = 0;
     std::vector<uint8_t> payload;
 };
 

@@ -14,6 +14,9 @@
 #include "application.h"
 #include "board.h"
 #include "debug_trace.h"
+#if CONFIG_PHONE_ESPNOW_MEDIA
+#include "espnow_media.h"
+#endif
 #include "system_info.h"
 
 namespace {
@@ -42,7 +45,7 @@ const char* StringValue(const cJSON* object, const char* name) {
     return cJSON_IsString(item) ? item->valuestring : nullptr;
 }
 
-std::string SessionUpdate(bool manual) {
+std::string SessionUpdate(bool manual, unsigned silence_ms = 800) {
     cJSON* root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "type", "session.update");
     cJSON* session = cJSON_AddObjectToObject(root, "session");
@@ -55,7 +58,7 @@ std::string SessionUpdate(bool manual) {
         cJSON* vad = cJSON_AddObjectToObject(session, "turn_detection");
         cJSON_AddStringToObject(vad, "type", "server_vad");
         cJSON_AddNumberToObject(vad, "threshold", 0.5);
-        cJSON_AddNumberToObject(vad, "silence_duration_ms", 800);
+        cJSON_AddNumberToObject(vad, "silence_duration_ms", silence_ms);
     }
     cJSON* transcription = cJSON_AddObjectToObject(session, "input_audio_transcription");
     cJSON_AddStringToObject(transcription, "model", "qwen3-asr-flash-realtime");
@@ -187,8 +190,17 @@ void AliyunProtocol::CloseAudioChannel(bool) {
     listening_.store(false);
     waiting_commit_.store(false);
     {
+        std::lock_guard<std::mutex> lock(latency_mutex_);
+        reply_latency_.Stop();
+    }
+    {
         std::lock_guard<std::mutex> lock(response_mutex_);
         response_.Invalidate();
+        phone_turn_enabled_.store(false);
+        phone_reply_pending_ = false;
+        phone_reply_has_audio_ = false;
+        phone_cancel_pending_ = 0;
+        phone_reply_transcript_.clear();
     }
     auto socket = std::atomic_exchange(&websocket_, std::shared_ptr<WebSocket>{});
     const bool was_open = static_cast<bool>(socket);
@@ -224,17 +236,106 @@ bool AliyunProtocol::SendAudio(std::unique_ptr<AudioStreamPacket> packet) {
         return false;
     encoded.resize(encoded_length);
     DebugTrace::Instance().Pcm(true, packet->payload.data(), packet->payload.size(), 16000);
-    return SendText("{\"type\":\"input_audio_buffer.append\",\"audio\":\"" + encoded + "\"}");
+    const unsigned voiced =
+        RealtimeReplyLatency::VoiceMask(packet->payload.data(), packet->payload.size());
+    if (phone_turn_enabled_.load() && (voiced & 2u)) {
+        std::lock_guard<std::mutex> lock(response_mutex_);
+        phone_turn_gate_.InputVoice(esp_timer_get_time());
+    }
+    uint32_t turn;
+    {
+        std::lock_guard<std::mutex> lock(latency_mutex_);
+        turn = reply_latency_.turn();
+    }
+    const bool sent =
+        SendText("{\"type\":\"input_audio_buffer.append\",\"audio\":\"" + encoded + "\"}");
+    const int64_t completed_us = esp_timer_get_time();
+#if CONFIG_PHONE_ESPNOW_MEDIA
+    espnow_media_trace_upload(packet->phone_media_session, packet->phone_media_generation,
+                              packet->phone_media_sequence, sent, (voiced & 2u) != 0, completed_us);
+#endif
+    {
+        std::lock_guard<std::mutex> lock(latency_mutex_);
+        reply_latency_.Sent(turn, voiced, sent, completed_us);
+    }
+    return sent;
 }
 
 void AliyunProtocol::SendStartListening(ListeningMode mode) {
+    phone_turn_enabled_.store(false);
+    StartListening(mode, 800);
+}
+
+void AliyunProtocol::SendStartPhoneListening() {
+    {
+        std::lock_guard<std::mutex> lock(response_mutex_);
+#if CONFIG_PHONE_ESPNOW_MEDIA
+        phone_turn_enabled_.store(true);
+#else
+        phone_turn_enabled_.store(false);
+#endif
+        phone_turn_gate_.Reset();
+        phone_reply_pending_ = false;
+        phone_reply_has_audio_ = false;
+        phone_cancel_pending_ = 0;
+        phone_reply_transcript_.clear();
+    }
+    StartListening(kListeningModeAutoStop,
+                   phone_turn_enabled_.load() ? PhoneTurnGate::kSilenceMs : 800);
+}
+
+bool AliyunProtocol::PollPhoneTurn() {
+    std::lock_guard<std::mutex> lock(response_mutex_);
+    if (!phone_turn_enabled_.load())
+        return false;
+    // This worker also owns input writes. Never send a delayed cancellation
+    // against a later response; server VAD may already have cancelled the old one.
+    if (phone_cancel_pending_) {
+        if (phone_cancel_pending_ == ResponseToken()) {
+            cancel_event_id_ = "cancel_" + std::to_string(phone_cancel_pending_);
+            SendText("{\"type\":\"response.cancel\",\"event_id\":\"" + cancel_event_id_ + "\"}");
+        }
+        phone_cancel_pending_ = 0;
+    }
+    if (!phone_reply_pending_ ||
+        !phone_turn_gate_.CanRelease(esp_timer_get_time(), phone_reply_has_audio_))
+        return false;
+    const uint64_t token = ResponseToken();
+    // Seal the input and release held PCM while serialized with speech_started.
+    // The bridge never emits any samples from a reply that can still be cancelled.
+    if (!on_phone_reply_release_) {
+        SetError("Phone reply release failed");
+        return false;
+    }
+    // Keep input open during source prefill. False means that the held source
+    // still needs PCM; release it only when it can actually start playback.
+    if (!on_phone_reply_release_(token))
+        return false;
+    listening_.store(false);
+    phone_turn_gate_.Seal();
+    if (!phone_reply_transcript_.empty() && on_transcript_)
+        on_transcript_(false, phone_reply_transcript_);
+    phone_reply_transcript_.clear();
+    ESP_LOGI(kTag, "PHONE_TURN sealed token=%llu protected_pause_ms=%u event_margin_ms=%u",
+             (unsigned long long)token, PhoneTurnGate::kProtectedPauseMs,
+             PhoneTurnGate::kEventMarginMs);
+    return true;
+}
+
+void AliyunProtocol::StartListening(ListeningMode mode, unsigned silence_ms) {
     const bool manual = mode == kListeningModeManualStop;
     if (mode == kListeningModeRealtime)
         return;
-    if (manual_.load() != manual) {
-        if (!SendText(SessionUpdate(manual)))
+    if (manual_.load() != manual || (!manual && vad_silence_ms_ != silence_ms)) {
+        if (!SendText(SessionUpdate(manual, silence_ms)))
             return;
+        vad_silence_ms_ = silence_ms;
         manual_.store(manual);
+        ESP_LOGI(kTag, "Listening config manual=%d silence_ms=%u", manual, silence_ms);
+    }
+    {
+        std::lock_guard<std::mutex> lock(latency_mutex_);
+        reply_latency_.Begin();
     }
     listening_.store(true);
     const char* name = manual ? "manual" : "auto";
@@ -317,8 +418,36 @@ void AliyunProtocol::HandleEvent(const char* data, size_t size, uint32_t generat
             session_id_ = id;
         xEventGroupSetBits(ready_events_, kCreated);
     } else if (strcmp(type, "session.updated") == 0) {
+        const auto* session = cJSON_GetObjectItemCaseSensitive(root, "session");
+        const auto* vad = cJSON_GetObjectItemCaseSensitive(session, "turn_detection");
+        const auto* silence = cJSON_GetObjectItemCaseSensitive(vad, "silence_duration_ms");
+        if (cJSON_IsNumber(silence))
+            ESP_LOGI(kTag, "Server VAD acknowledged silence_ms=%d", silence->valueint);
         xEventGroupSetBits(ready_events_, kUpdated);
+    } else if (strcmp(type, "input_audio_buffer.speech_started") == 0) {
+        if (phone_turn_enabled_.load() && phone_turn_gate_.SpeechStarted()) {
+            if (phone_reply_pending_) {
+                const uint64_t token = ResponseToken();
+                if (!on_phone_reply_cancelled_ || !on_phone_reply_cancelled_(token)) {
+                    SetError("Phone speculative reply cancellation failed");
+                }
+                const bool active = response_.active();
+                response_.Invalidate();
+                phone_cancel_pending_ = active ? ResponseToken() : 0;
+                phone_reply_pending_ = false;
+                phone_reply_has_audio_ = false;
+                phone_reply_transcript_.clear();
+            }
+            std::lock_guard<std::mutex> timing_lock(latency_mutex_);
+            reply_latency_.ContinueInput();
+        }
     } else if (strcmp(type, "input_audio_buffer.speech_stopped") == 0) {
+        if (phone_turn_enabled_.load())
+            phone_turn_gate_.SpeechStopped(received_us);
+        {
+            std::lock_guard<std::mutex> timing_lock(latency_mutex_);
+            reply_latency_.SpeechStopped(received_us);
+        }
         if (on_speech_stopped_)
             on_speech_stopped_();
     } else if (strcmp(type, "input_audio_buffer.committed") == 0) {
@@ -332,8 +461,27 @@ void AliyunProtocol::HandleEvent(const char* data, size_t size, uint32_t generat
     } else if (strcmp(type, "response.created") == 0) {
         const char* id = StringValue(cJSON_GetObjectItemCaseSensitive(root, "response"), "id");
         if (id) {
+            if (phone_turn_enabled_.load() && !phone_turn_gate_.AcceptsReply()) {
+                // A late automatic response must not replace the identity of
+                // the reply already released to the phone. While continuing
+                // input, invalidation also isolates queued cancellations.
+                if (!phone_reply_pending_)
+                    response_.Invalidate();
+                ESP_LOGI(kTag, "PHONE_TURN suppressed token=%llu reason=continued_input",
+                         (unsigned long long)ResponseToken());
+                phone_cancel_pending_ = ResponseToken();
+                cJSON_Delete(root);
+                return;
+            }
             response_.Start(id);
-            listening_.store(false);
+            phone_reply_pending_ = phone_turn_enabled_.load();
+            phone_reply_has_audio_ = false;
+            {
+                std::lock_guard<std::mutex> timing_lock(latency_mutex_);
+                reply_latency_.Created(received_us);
+            }
+            if (!phone_turn_enabled_.load())
+                listening_.store(false);
             if (on_response_started_)
                 on_response_started_(ResponseToken());
         }
@@ -356,6 +504,24 @@ void AliyunProtocol::HandleEvent(const char* data, size_t size, uint32_t generat
                     count % 2 == 0) {
                     pcm.resize(count);
                     decoded_us = esp_timer_get_time();
+                    RealtimeReplyLatency::Snapshot timing;
+                    bool first_audio = false;
+                    if (count) {
+                        phone_reply_has_audio_ = phone_turn_enabled_.load();
+                        std::lock_guard<std::mutex> timing_lock(latency_mutex_);
+                        first_audio = reply_latency_.FirstAudio(received_us, decoded_us, timing);
+                    }
+                    if (first_audio)
+                        ESP_LOGI(
+                            kTag,
+                            "S3_REPLY_LATENCY token=%llu turn=%lu tx50_us=%lld tx100_us=%lld "
+                            "tx200_us=%lld tx500_us=%lld vad_us=%lld created_us=%lld "
+                            "first_audio_us=%lld decoded_us=%lld",
+                            (unsigned long long)ResponseToken(), (unsigned long)timing.turn,
+                            (long long)timing.last_voice_us[0], (long long)timing.last_voice_us[1],
+                            (long long)timing.last_voice_us[2], (long long)timing.last_voice_us[3],
+                            (long long)timing.vad_us, (long long)timing.created_us,
+                            (long long)timing.first_audio_us, (long long)timing.decoded_us);
                     DebugTrace::Instance().Pcm(false, pcm.data(), count, 24000);
                     pcm_traced_us = esp_timer_get_time();
                     // Preserve normal cloud deltas (typically 320 ms) as one
@@ -386,12 +552,38 @@ void AliyunProtocol::HandleEvent(const char* data, size_t size, uint32_t generat
                strcmp(type, "response.audio_transcript.done") == 0) {
         const char* value = StringValue(root, "transcript");
         if (value && on_transcript_ &&
-            (type[0] == 'c' || response_.Accepts(StringValue(root, "response_id"))))
-            on_transcript_(type[0] == 'c', value);
+            (type[0] == 'c' || response_.Accepts(StringValue(root, "response_id")))) {
+            if (type[0] != 'c' && phone_turn_enabled_.load() && listening_.load())
+                phone_reply_transcript_ = value;
+            else
+                on_transcript_(type[0] == 'c', value);
+        }
     } else if (strcmp(type, "response.done") == 0) {
-        const char* id = StringValue(cJSON_GetObjectItemCaseSensitive(root, "response"), "id");
+        const auto* response = cJSON_GetObjectItemCaseSensitive(root, "response");
+        const char* id = StringValue(response, "id");
         if (response_.Finish(id)) {
-            if (on_response_done_)
+            const char* status = StringValue(response, "status");
+            ESP_LOGI(kTag, "RESPONSE_DONE token=%llu status=%s phone_audio=%d",
+                     (unsigned long long)ResponseToken(), status ? status : "missing",
+                     int(phone_reply_has_audio_));
+            if (phone_turn_enabled_.load() && phone_reply_pending_ && listening_.load() && status &&
+                (!strcmp(status, "cancelled") || !strcmp(status, "canceled"))) {
+                if (!on_phone_reply_cancelled_ || !on_phone_reply_cancelled_(ResponseToken()))
+                    SetError("Phone cancelled reply cleanup failed");
+                response_.Invalidate();
+                phone_reply_pending_ = phone_reply_has_audio_ = false;
+                phone_cancel_pending_ = 0;
+                phone_reply_transcript_.clear();
+                phone_turn_gate_.SpeechStarted();
+                std::lock_guard<std::mutex> timing_lock(latency_mutex_);
+                reply_latency_.ContinueInput();
+                cJSON_Delete(root);
+                return;
+            }
+            // Server interruption may complete a text-only speculative reply
+            // before speech_started reaches us. It cannot seal input, publish
+            // an unheard transcript, or masquerade as a played phone turn.
+            if (on_response_done_ && (!phone_turn_enabled_.load() || phone_reply_has_audio_))
                 on_response_done_(ResponseToken());
         }
     } else if (strcmp(type, "error") == 0) {

@@ -12,6 +12,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "gateway_manager.h"
+#if CONFIG_PHONE_ESPNOW_MEDIA
+#include "espnow_media.h"
+#endif
+#if CONFIG_PHONE_ESPNOW_PROBE
+#include "espnow_probe.h"
+#endif
 #include "system_info.h"
 #if CONFIG_PHONE_BRIDGE
 #include "application.h"
@@ -96,6 +102,53 @@ void ConsoleTask(void*) {
                     overflow = false;
                     continue;
                 }
+#if CONFIG_PHONE_ESPNOW_PROBE
+                if (!std::strcmp(line, "espnow probe status")) {
+                    espnow_probe_print();
+                    used = 0;
+                    overflow = false;
+                    continue;
+                }
+                if (!std::strcmp(line, "espnow probe stop")) {
+                    espnow_probe_stop();
+                    espnow_probe_print();
+                    used = 0;
+                    overflow = false;
+                    continue;
+                }
+                if (!std::strncmp(line, "espnow probe echo ", 18)) {
+                    unsigned octets[6], duration_ms;
+                    char trailing;
+                    const int count = std::sscanf(line + 18, "%2x:%2x:%2x:%2x:%2x:%2x %u %c",
+                                                  &octets[0], &octets[1], &octets[2], &octets[3],
+                                                  &octets[4], &octets[5], &duration_ms, &trailing);
+                    if (count != 7 || !duration_ms || duration_ms > 120000) {
+                        puts("ESPNOW_ERROR echo requires MAC DURATION_MS");
+                    } else {
+                        uint8_t peer[6];
+                        for (unsigned i = 0; i < 6; ++i)
+                            peer[i] = static_cast<uint8_t>(octets[i]);
+                        printf("ESPNOW_RESULT %s\n",
+                               esp_err_to_name(espnow_probe_start(peer, true, duration_ms)));
+                    }
+                    used = 0;
+                    overflow = false;
+                    continue;
+                }
+#endif
+#if CONFIG_PHONE_ESPNOW_MEDIA
+                if (espnow_media_trace_command(line)) {
+                    used = 0;
+                    overflow = false;
+                    continue;
+                }
+                if (!std::strcmp(line, "espnow media status")) {
+                    espnow_media_print();
+                    used = 0;
+                    overflow = false;
+                    continue;
+                }
+#endif
                 if (!std::strncmp(line, "ui ", 3)) {
                     if (!Board::GetInstance().GetDisplay()->HandleUiDebugCommand(line))
                         puts("UI_ERROR unsupported_command");

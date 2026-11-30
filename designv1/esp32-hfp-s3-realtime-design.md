@@ -2,7 +2,19 @@
 
 日期：2026-11-18
 
-状态（更新于 2026-11-27）：两端已恢复无线 UDP 并烧录，经典 ESP32 在 SCO 通话期间保持 Wi-Fi 开启。Android 实机独立上下行语音、原始/接收录音 ASR、候选断音和 UDP 统计已完成本轮量化，详见第 18.28 节；首轮上行越窗/字符差异、蓝牙坏帧及下行弱声学拾音仍未通过。UART 保留为未来实验方向。完整双讲、真实来电生命周期和当前镜像长稳尚未验收，历史单项结果不提升为整体通过。本文带宽是计算值，未实测的时延与兼容性指标仍为目标。
+状态（更新于 2026-11-30）：两板媒体已经使用 ESP-NOW；用户明确要求板间通信必须使用 ESP-NOW、蓝牙坏帧率必须严格低于 1%，具体约束见第 0 节。当前经典端为保持 TCP 控制心跳而仍关联 AP，通话期控制迁移和低坏帧验收尚未完成。最新实测坏帧率约 9–11%，整体未通过；音质、延迟或板间接收完整性改进不能覆盖这一失败。完整双讲、真实来电生命周期和当前镜像长稳尚未验收。下文 UDP/UART 方案及历史结果保留为排查记录，不作为当前实施方向。
+
+## 0. 用户固定要求与防回退门槛（2026-11-30）
+
+本节记录用户明确要求，适用于经典 ESP32 与 ESP32-S3 电话桥后续所有候选版本。
+
+1. 两块板之间必须通过 **ESP-NOW** 通信，音频及通话期间必要的心跳、状态、呼叫控制均纳入该路径；全程无线，不增加任何额外芯片。不得以 UDP/TCP 媒体或有线 UART 替代，也不得为保留 TCP 控制心跳而接受坏帧率超标。USB 仍可用于烧录和诊断。
+2. 手机与经典 ESP32 的 **Bluetooth SCO 坏帧率必须严格低于 1%**。必须在实际双向音频、控制消息及 S3 云会话正常运行的负载下测量。板间 ESP-NOW 接收完整、主观音质改善或延迟下降，均不能代替该门槛。
+3. 每个候选版本记录两板固件哈希、SDK、手机、实际协商编码/采样率、无线信道和经典端 AP 关联状态；使用同一通话活动窗口的计数增量，分别报告 `raw_bad/raw_frames`、可取得的控制器 error/missing/total、应用丢弃和补偿。不同口径不混算；缺少有效证据不能判通过，不得通过重置计数、删去活动期失败片段或平均多个好坏轮次掩盖超标。
+4. 延迟、缓冲、SDK、无线和控制链路的变更均须重新验证这两条要求，不继承历史固件的通过结果。短测低于 1% 只代表该轮；完整验收仍按第 16 节及经典仓库 `docs/phone-audio-acceptance.md` 执行，包括双向语音、5 分钟负载、10 次重开和 30 分钟长稳。
+5. 2026-11-29 未关联 AP 的加密 ESP-NOW 60 秒语音轮，控制器坏包为 65/8151（0.797%）；2026-11-30 保持 AP 关联的最新短测回调坏帧为 435/4605（9.446%），约 5 分钟轮为 4808/42271（11.374%）。前者是局部有效证据，后两者明确未达标。统计口径、固件和负载不同，AP 关联是优先对照变量，尚不能写成已经证实的唯一根因。详见第 18.29 节及 `phone-forward-16k-20261130.md`。
+
+以上为约束记录，不代表控制迁移或坏帧修复已经实现。后续先完成经过绑定密钥认证、带序号/代次、确认、有限重试和失联处理的 ESP-NOW 控制路径，再验证通话时经典端未关联 AP 的完整链路；S3 保持自己的云端网络连接。
 
 ## 1. 目标与架构
 
@@ -14,7 +26,7 @@
                     手机（HFP AG）
                           ↕ Bluetooth Classic HFP / SCO 或 eSCO
                  初代 ESP32（HFP HF）
-                          ↕ 局域网 UDP，双向 PCM / ADPCM / Opus
+                          ↕ ESP-NOW，双向音频与通话期控制
                  ESP32-S3（Realtime 主机）
                           ↕ TLS / WebSocket，按模型要求传 PCM
                     阿里云 Realtime
@@ -677,6 +689,8 @@ D:\work\esp32-hfp-gateway\artifacts\asr-uplink-20261119-03
 2026-11-20 验证：新增 10 项故障回归测试，加既有检查共 19 项主机测试通过。将 `phone-live-01` 原无声日志回放，初筛返回失败，检出会话变化、音频失连、有效解码/UDP/HFP 发送停滞及拒包增长；同时如实记录该文件缺少 peer 响应和通话观测不足。结果保存于 `D:\work\esp32-hfp-gateway\artifacts\phone-live-01\transport-audit-regression-20261120.json`。这是审查工具验证，不是修复后硬件验收。
 
 ### 16.3 后续放行顺序
+
+2026-11-30 用户更新本轮范围：**单次实机媒体测试最长 5 分钟**，不再要求本轮执行下文历史计划中的 30 分钟长稳；完整双向声学和运营商电话仍独立标记未验收。此前已启动的长测按新要求主动结束，停止原因和原始 FAIL 保留，不算完成 30 分钟，也不算自发掉线。
 
 1. 保存新固件身份和原始启动状态；地址、工作模式、采集日志均核对后才进入媒体测试。历史脚本中的隐式配置不能代替启动验收。
 2. 电脑上下行分别至少 60 秒受控语音；随后至少 5 分钟同时传输、10 次媒体重开和一次 30 分钟长稳。分开报告 CVSD/mSBC；参考语音自然停顿与传输卡顿分开测量。ASR、额外静音和延迟阈值尚需基线确认，未测量或未定门槛不得记 PASS。
@@ -1362,3 +1376,62 @@ Android 独立上下行各录 60 秒：上行保存 S3 编码前麦克风 PCM、
 最终空闲日志在 `android-udp-restore-final-idle-01`：S3 ready/remote_fresh=true、remote_sco=0，经典 audio=0、call_active=false、Wi-Fi enabled/started/ready/network_mode=true；媒体计数稳定、诊断 capture 释放。电脑与 Android 临时音量/静音恢复，S3 保持 60%，串口采集已关闭。本轮未提交或推送代码。
 
 已完成“无线 UDP 恢复并量化 Android 上下行”的测量范围，仍未通过完整双向清晰语音。下一轮保持无线，优先定位首轮上行越窗与预缓冲/重同步关系，重复同源语音并保留全部失败，再评估共存条件下坏帧与接收文本、候选断音的关系；暂不将 Opus 或 UART 当作本轮已验证修复。当前镜像的 5 分钟持续双讲、10 次重开、30 分钟长稳、真实来电生命周期及可靠下行声学语音仍为未验收。
+
+### 18.29 2026-11-29 ESP-NOW 无线双板媒体与 Android SCO
+
+本节更新 18.25 节当时基于 AP 关联条件作出的 ESP-NOW 判断。Espressif [ESP32 RF Coexistence](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/coexist.html) 明确经典蓝牙连接与 STA 模式 ESP-NOW 收发属于受支持组合，同时指出两种无线功能共用一个 RF 路径并按时隙仲裁。其 [ESP-NOW 文档](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-reference/network/esp_now.html) 说明发送回调的成功仅代表 MAC 层，不能证明应用层收到；v1 数据帧上限 250 字节。官方支持不构成低于 1% 的性能保证，必须用本机 Android SCO 和完整媒体链路测量。
+
+现有经典 ESP32 与 ESP32-S3 均已启用 PSRAM，媒体以双向 16 kHz、20 ms、196 字节 ADPCM 帧通过 ESP-NOW 传输。经典板在 SCO 建立后退出 AP，但保持 STA Wi-Fi 启动，锁定原 AP 的信道 8；S3 继续关联 AP 供其他网络业务使用。两板使用已有绑定的 peer MAC；接收队列为 16 槽 PSRAM，按前一帧发送回调节流。经典板媒体应用已刷 COM5，S3 应用已只刷 COM3 `ota_0` 0x20000 并校验写入哈希，NVS、绑定、otadata 与 assets 保留。两端 `ESPNOW_MEDIA ready=true`，经典 PSRAM 8 MB 检出、4 MB 映射，S3 PSRAM 8 MB 检出。
+
+先前同一 Android 的 AP 关联条件下，SCO 坏包约 8.38%–9.10%；Wi-Fi 启动、未关联并同时发送双向 ESP-NOW 探针时，60 秒 SCO 为 54/8158（0.662%），探针两个方向接收 3000/3000 和 2996/3000。探针仅模拟负载。真实媒体 `D:\work\Bluetooth-gateway\artifacts\goal-espnow-media-tone-20261129-02` 的双向测试音完成 60 秒，SCO 坏包 81/8187（0.989%），固定信道和结束后 AP 重连通过；测试器重复读取同一 S3 状态产生 11 次假失败，该轮总结果仍保留 FAIL。修正状态采样后，`D:\work\Bluetooth-gateway\artifacts\goal-espnow-media-speech-20261129-01` 用手机和电脑不同参考 WAV 同时进行 60 秒真实双向媒体，SCO 坏包 45/8192（0.549%）；21 次传输进展检查、固定信道未关联、Android 活动 SCO 策略与录放线程、手机媒体文件、串口完整性、结束后 AP 重连均通过，报告为 `MEDIA_RUN_COMPLETE`。这是当前设备和这次运行达到蓝牙坏包低于 1% 的实测证据，不是长期或跨环境保证。
+
+语音轮终值 ESP-NOW 累计发送/接收为经典 6181/6209、S3 6276/6182；它们跨两轮累计，不能直接相减成单轮空口丢包率。经典接收队列累计 `rx_drop=67`，S3 为 0；经典结束 SCO 后停止消费、S3 媒体租期仍运行约一秒，会产生尾包，应以活动窗口和序号区分尾包与通话内缺口。经典端旧 `udp_*` 计数和 `UDP send failed` 日志在此实验固件中也用于 ESP-NOW 兼容状态，绝不能解释为 UDP 空口流量。语音轮活动样本 S3 内部空闲最低 18027 字节、最大连续块最低 7668 字节、PSRAM 空闲最低 3985588 字节；经典对应为 35595、32768、4050296 字节，未见分配失败。测试器相关 31 项主机测试通过。
+
+当前无线媒体仍是实验实现。S3 在控制 TCP 断开期间依靠媒体租期维持会话，无法实时得到电话状态和控制命令；需要将通话期必要控制迁至经过绑定密钥认证、带序号/代次、确认与重发的 ESP-NOW 消息，并处理重放、挂断、重连。还需独立上下行声学语音、真实来电接听/挂断、10 次重开和 30 分钟长稳。手机 `getRoutedDevice()` 在此 Android 8 设备返回 null，当前用活动 SCO 策略、线程和录音佐证，不能称 API 路由验证通过。双向混合声学录音也不能单独证明 S3 扬声器下行清晰。测试后 Android 蓝牙已恢复关闭。
+
+后续加密版把控制握手中经 HMAC 签名的 `port=0` 作为 ESP-NOW 媒体协商标志，启用时两端均不创建媒体 UDP socket。两端从既有 32 字节绑定密钥计算 `HMAC-SHA256(key, "xiaozhi-espnow-media-v1")`，结果前 16 字节作 PMK、后 16 字节作 LMK，使用 ESP-NOW 单播 CCMP；队列仍使用 PSRAM，新增发送繁忙计数和初始化失败退避。两端 ESP-IDF v6.1 构建、应用分区写入校验、`ESPNOW_MEDIA ready=true` 已确认。`D:\work\Bluetooth-gateway\artifacts\goal-espnow-encrypted-speech-20261129-01\summary.json` 的 Android 60 秒双向参考语音为 `MEDIA_RUN_COMPLETE`，SCO 坏包 65/8151（0.797%），通话中经典端 UDP 本地端口保持 0，结束后 AP 恢复连接。它证明本轮媒体负载达到蓝牙坏包目标，不代表板间应用帧零缺口或完整电话验收。
+
+独立下行诊断 `D:\work\Bluetooth-gateway\artifacts\goal-espnow-encrypted-downlink-20261129-01\summary.json` 保留 FAIL：测试时 S3 进入 `PHONE_AI audio_route=1`，HFP 下行被送往 AI 输入而非本地扬声器，故播放前 PCM 捕获为 0 字节，不能从该捕获判断扬声器下行音质。ESP-NOW 接收计数在测试中持续增加。原测试器选了旧 STATUS 缓存而误报 65/8151（0.797%）；本轮新鲜串口 `SCO rx=6117 correct=5892 error=1 missing=224 lost=0`，坏包实际为 225/6117（约 3.68%），未达到 1%。原始报告不改写，测试器已改为只使用本轮新鲜控制器日志。Android 8 的路由 API 返回无设备，录放线程和 SCO 策略虽活动，路由验证仍未通过。测试结束后再次核验 Android 蓝牙为关闭。后续需在明确的本地播放路由下重做独立下行，再验证真实来电控制、重开与长稳。
+
+
+### 18.30 2026-11-30 ESP-NOW 管理链路与回归门槛
+
+用户要求两板音频及通话期控制均使用 ESP-NOW、全程无线、不增加芯片；实际并发媒体/控制/云业务下 Bluetooth SCO 坏帧率必须严格低于 1%。两仓库 AGENTS.md 均记录此门槛。旧 AP 关联方案的 9–11% 为失败，不能因延迟或音质改善而放行。
+
+经典端建立 SCO 后异步退出 AP，保持 Wi-Fi STA 启动并锁定已知信道；S3 继续关联 AP 连接云端，挂断后经典端恢复 AP。此前为 TCP 心跳保持经典端 AP 关联的回退已撤销。新增 GEM1 管理协议复用唯一 ESP-NOW 发送任务和既有绑定密钥：HELLO/CHALLENGE/AUTH/READY、随机双 nonce、HMAC、严格序号、300 ms PING/PONG、命令确认与去重、2 秒过期撤销媒体授权、6 秒重新握手。旧 GEC1/GES1 不再授权控制。状态包含实际 HFP/SCO/速率、媒体代次和计数、电话状态与经典端本地计算的通话时长，避免跨板时钟相减。协议详见经典仓库 docs/protocol/espnow-management-v1.md。
+
+“自动添加”目前指已绑定设备从 NVS 自动恢复 MAC/密钥并加入加密 ESP-NOW peer；首次未绑定设备继续使用已有 BLE 加密配网及实体按键确认。不能称为未绑定新板自动发现/首次授权已实现。ESP-NOW 配置的控制任务直接运行 GEM1，不使用 TCP/mDNS 工作路径。已有绑定、NVS、SD 和 API key 保留。
+
+本轮镜像位于 artifacts/espnow-control-20261130：S3 s3-management.bin SHA256 3afe869c0ef8189305a8eb19a9124074255ec3211296efdbea69566c8ddcb2a8；经典 gateway-management.bin SHA256 c12094bc6fbe70402d79b23542b8d1d52ee8fb99fe6aeb07d488eb3bd8901a9a。S3 SDK 提交 fff9895c82d744c7237be8847347bdd1b07c6643，经典 SDK 提交 1c8a2feb8132737d08425a00a05b729c861c32e6，均为 ESP-IDF 6.1。COM3/COM5 应用分区写入哈希均已校验；启动后原绑定自动恢复、ready/fresh 和双端 ESP-NOW 心跳已观察到。
+
+Android 60 秒数字电话轮 v1-smoke-60s：实际 mSBC/16 kHz，活动状态均未关联 AP，坏帧 87/8979=0.9689275%，raw_drop/layout_rejected/codec_errors/tx_errors 增量为零。tools/phone_espnow_acceptance.py 按同一完整通话的计数端点检查，得到 ESP_NOW_SCO_GATE_PASS。它只覆盖命名门槛，接近 1% 的短轮不能代替长稳、声学或真实运营商电话验收。
+
+v1-trace-2turns 手机 API 同钟测量排除静音输入：两轮等待 2443.195 / 3423.756 ms；同轮 S3 最后有效云上行至首音频 1244.102 / 2335.968 ms，包含 VAD、网络和云处理；云首包至 S3 有效音频转发就绪 39.096 / 56.351 ms，平均 47.724 ms。其他桥接和手机 API 阶段合计残差为 1159.997 / 1031.437 ms，不能称为纯空口或单向传输延迟。第二个带 620 ms 停顿的问题取消了一个尚未播放的候选回复，真实 phone 录音只匹配最终两次回复。经典端 dump 两行 seq 字段损坏，逐包分母无效，保留原证据，不报本轮应用丢包率。导出工具现逐端导出、校验完整性并最多重试三次，失败原件保留；新增损坏记录拒绝回归已通过。
+
+主机验证：S3 完整 231 项初跑 228 通过、3 项编译器环境配置失败，更正 cc/c++ wrapper 后对应 3 项通过；经典完整 69 项通过。新增门槛与逐包损坏记录回归 9 项通过。两固件构建和实机启动通过。后续 5 分钟/30 分钟负载、十次重开、SD 文件与回放、失联重握手、声学和真实电话生命周期须按本节后续记录逐项验收，未测内容不继承旧版本 PASS。
+
+
+本镜像 5 分钟完整负载 v1-load-300s 的最终硬门槛为 **FAIL**：同通话计数增量 raw_frames=40582、raw_bad=741，坏帧率 1.8259327%；raw_drop、layout_rejected、codec_errors、tx_errors 均为 0，130 个活动状态覆盖约 299.425 秒，实际 mSBC/16 kHz、经典端未关联 AP、控制心跳均持续。数字会话工具虽报告 DIGITAL_PATH_PASS（9 次测试提示、13 次输入/回复完成），不能覆盖此失败。中段约 70–185 秒的多个短窗口坏帧率约 3–4%，即使该窗口没有新的云回复下行也出现，暂不能归因于某个回复突发或 AP 关联。后续进行同镜像共存策略对比；不放宽 1% 门槛。
+
+同轮 SD 记录 000000dc-072bf268 元数据为 saved，duration_ms=304616，caller_captured_samples=4864640、assistant_captured_samples=693760，dropped_frames/gap_samples/text_drops 均为 0，queue_peak=130/1024，max_write_ms=1019、max_sync_ms=1323。实时转写 live_final、摘要 complete。助手轨在回复期间产生，不要求其静音期间持续造帧；元数据显式记录 offered_reply_pcm_including_staged_cancelled_audio，即发送前的候选源音频，不能称为手机实际听到的录音。挂断约 39 秒后才观察到 end/saved 日志，早期 HTTP 全部 404 保留于 sd-load-300s；文件 finalized 后重试下载于 sd-load-300s-final。必须完成两轨 WAV 的头部/样本/能量核验，不能仅据 saved 元数据推断完整文件。
+
+
+同 v1 镜像只在 SCO 建立后改为 BALANCE 的 5 分钟对照 v1-balance-300s：raw/bad=40957/267（0.6519032%），raw_drop/layout_rejected/codec_errors/tx_errors=0，131 个活动状态覆盖约 299.826 秒，实际 16 kHz、经典端未关联 AP、双端控制心跳均持续，命名门槛通过。该对照支持以均衡共存继续测试，但未证明射频环境恒定或唯一因果。随后将 ESP-NOW 模式默认策略固定为 BALANCE，非 ESP-NOW 分支保持既有选择；新经典镜像 gateway-management-balanced.bin SHA256 f85fb414b2cfed75a87fa6e68186e4b6f39f708ded150c7e6767d35221054ef6，1730832 字节。构建 build-gateway-balanced.log 和应用分区 flash-gateway-balanced.log 均成功，写入哈希校验通过；S3 镜像保持上述哈希。
+
+升级期间 S3 独立串口 s3-during-gateway-upgrade 捕获 ESPNOW_CONTROL stale、媒体/命令停止、重复握手及经典端恢复后的 authenticated ready。经典端重新启动 gateway-balanced-boot2 确认 ESP-NOW 单播 encrypted=1、自动恢复既有 peer、管理认证 ready，4 MB PSRAM 已注册，内部空闲 42903 / 最大块 36864 字节。首次独立启动监视器的 Python 环境缺 esptool，未执行 reset，改用 IDF Python 后重试成功；不是固件故障。v2-smoke-60s 新镜像 60 秒：raw/bad=9093/70（0.7698229%）、raw_drop/layout/codec/tx 增量零，实际 16 kHz、未关联 AP及控制连续，命名门槛通过。新镜像十次重开、逐包及长稳仍需独立记录。
+
+SD v1-load-300s 两 WAV 已完整下载并通过头部/样本核验：各 9747756 字节、4873856 样本、304.616 秒、mono/PCM16/16 kHz；caller RMS=252.154、assistant RMS=979.246，两轨有音频。live-transcript.jsonl 含 caller 13 条、ai 9 条最终文本，后续候选取消与正式助手回复数不能混算。inspection.json 保留 transcript.jsonl 返回 404 的原始导出失败；metadata=live_final 时使用 live-transcript.jsonl，独立 required-files-review.json 仅确认必需文件和存储计数，结果 REQUIRED_SD_FILES_PASS，绝不覆盖 Bluetooth、手机收到音频或声学验收。
+
+后续 v3–v6 的实现、失败原件、镜像摘要和逐轮结果集中在 [ESP-NOW 管理与回归记录](espnow-control-and-regression-20261130.md)。用户已明确允许首次 BLE＋实体按键授权；绑定后恢复、状态、音频和电话控制全部走 ESP-NOW。当前部署 v6 `reserve1000` 两镜像（`provenance-v6.json`），经典通话时暂停 inquiry/page scan、原始帧队列 16 槽立即消费，并用 checked SCO 快照验收；S3 继续尽快转发，1000 ms 起播音频储备由经典端持有。
+
+v6 独立 60 秒云问答坏帧 47/9057（0.519%），raw_drop/layout/codec/tx 为零，16 kHz、AP 未关联及控制持续，短测命名门槛通过；十次媒体重开及清理通过。两问逐包最终交付下行 501/501、上行 1722/1722，其中下行一个身份有失败完成回调后重传成功。手机有效等待 2369.191/2446.698 ms，云相关区间 1047.126/1183.816 ms，云首音至 S3 有效转发 36.908/30.747 ms，经典收到首个有效帧到消费 793.877/730.449 ms，两段均无欠载。板间校准区间含漂移及采样误差，不能称精确空口耗时；为避免先前欠载增加储备，不宣称延迟已经降低。
+
+v6 SD 必需两轨及正式文本完整，live_final/摘要完成；可选文件 404 原失败保留。SD 回放本次最大回调间隔 21 ms，通过 30 ms 门槛，但未修改回放实现，之前 31/35 ms 失败仍未唯一定位。S3 主机测试报告 Ran 236 tests、OK (skipped=1)，MCP 测试类因缺主机 cJSON/mbedTLS 开发依赖跳过；经典快照版全套 70 项及生产流守恒回归通过。用户现已限定单次媒体测试最长 5 分钟，历史 30 分钟计划不再适用；独立声学和真实运营商电话验收另记。
+
+### 18.31 当前 v7 验证（2026-11-30）
+
+当前部署 `window16`，镜像哈希及来源见回归记录文首与 `provenance-v7.json`。修复经典 ESP-NOW 暂忙返回码与 worker 重试条件不匹配，并把 S3 未确认回复信用缩到 16 帧，经典起播储备仍 1000 ms。两端构建及应用区烧录哈希核验完成；经典原 70 项及新增真实提交 worker 测试通过，S3 完整测试加 native 编译环境补测通过，MCP 主机依赖跳过保留。
+
+新镜像 300 秒负载完成：坏帧 **289/41237=0.700827%**，其余 raw_drop/layout/codec/tx 增量零，实际 16 kHz、经典通话时退出 AP、ESP-NOW 控制连续，checked 门槛通过。十次媒体重开通过。两问最终应用交付下行 476/476、上行 1704/1704，完整消费范围无欠载；手机有效等待 **2585.046/2344.931 ms**，S3 云相关区间 **999.425/1050.416 ms**，首音至有效转发 **42.780/32.564 ms**。经典首个有效帧接收至 PCM 消费 **1062.754/763.758 ms**，仍是明显等待来源，不能宣称延迟已降低。
+
+SD 长短两记录头部、样本、正式文本及无 gap/无 dropped 验证通过。新短记录独立 UI 回放最大回调 21 ms 通过；并发下载回放 59 ms 失败保留，不能认定全部调度问题已修复。经典重启后原绑定自动通过加密 ESP-NOW 恢复，S3 stale 至 authenticated ready 约 4.663 秒，无 BLE 重授权。首次 BLE＋实体按键授权符合用户明确允许的例外。详见 [当前完整证据与限制](espnow-control-and-regression-20261130.md)；数字诊断不等于独立声学、Realtime 双讲或真实运营商电话验收。

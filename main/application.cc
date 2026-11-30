@@ -939,10 +939,11 @@ void Application::InitializeProtocol() {
 #if CONFIG_ALIYUN_REALTIME
     if (aliyun_mode_) {
         auto* aliyun = static_cast<AliyunProtocol*>(protocol_.get());
-        aliyun->OnSpeechStopped([this]() {
+        aliyun->OnSpeechStopped([this, aliyun]() {
 #if CONFIG_PHONE_BRIDGE
             if (phone_ai_mode_) {
-                phone_ai_listening_.store(false);
+                if (!aliyun->HoldsPhoneReply())
+                    phone_ai_listening_.store(false);
                 const auto epoch = phone_ai_generation_.load();
                 Schedule([this, epoch]() {
                     if (phone_ai_mode_ && epoch == phone_ai_generation_)
@@ -951,12 +952,38 @@ void Application::InitializeProtocol() {
             }
 #endif
         });
+        aliyun->OnPhoneReplyCancelled([this](uint64_t token) {
+#if CONFIG_PHONE_BRIDGE
+            if (phone_ai_mode_ && phone_bridge_) {
+                const bool cancelled = phone_bridge_->CancelHeldAiReply(token);
+                if (cancelled)
+                    phone_ai_reply_done_.store(false);
+                return cancelled;
+            }
+#endif
+            return false;
+        });
+        aliyun->OnPhoneReplyRelease([this](uint64_t token) {
+#if CONFIG_PHONE_BRIDGE
+            if (!phone_ai_mode_ || !phone_bridge_ || !phone_bridge_->ReleaseAiReply(token))
+                return false;
+            const auto epoch = phone_ai_generation_.load();
+            Schedule([this, epoch]() {
+                if (phone_ai_mode_ && epoch == phone_ai_generation_)
+                    SetPhoneAiState(PhoneAiState::Speaking);
+            });
+            return true;
+#else
+            return false;
+#endif
+        });
         aliyun->OnResponseStarted([this, aliyun](uint64_t token) {
 #if CONFIG_PHONE_BRIDGE
             if (phone_ai_mode_) {
-                phone_ai_listening_.store(false);
+                if (!aliyun->HoldsPhoneReply())
+                    phone_ai_listening_.store(false);
                 phone_ai_reply_done_.store(false);
-                phone_bridge_->BeginAiReply(token);
+                phone_bridge_->BeginAiReply(token, aliyun->HoldsPhoneReply());
             }
 #endif
             Schedule([this, aliyun, token]() {
@@ -965,7 +992,8 @@ void Application::InitializeProtocol() {
                 aliyun_response_done_ = false;
 #if CONFIG_PHONE_BRIDGE
                 if (phone_ai_mode_) {
-                    SetPhoneAiState(PhoneAiState::Speaking);
+                    SetPhoneAiState(phone_ai_listening_.load() ? PhoneAiState::Thinking
+                                                               : PhoneAiState::Speaking);
                     Board::GetInstance().GetDisplay()->SetStatus("电话 AI 回复");
                     return;
                 }
@@ -1833,7 +1861,7 @@ void Application::StartPhoneAi() {
                 };
                 if (opened && current()) {
                     phone_ai_cloud_ready_.store(true);
-                    connection->SendStartListening(kListeningModeAutoStop);
+                    static_cast<AliyunProtocol*>(connection.get())->SendStartPhoneListening();
                     phone_ai_listening_.store(true);
                     Schedule([this, generation]() {
                         if (generation == phone_ai_generation_ && phone_ai_mode_) {
@@ -1874,13 +1902,16 @@ void Application::StartPhoneAi() {
                         } else
                             ++send_failed;
                     }
-                    if (phone_ai_reply_done_.load() && phone_bridge_->AiPlaybackIdle()) {
+                    if (static_cast<AliyunProtocol*>(connection.get())->PollPhoneTurn())
+                        phone_ai_listening_.store(false);
+                    if (!phone_ai_listening_.load() && phone_ai_reply_done_.load() &&
+                        phone_bridge_->AiPlaybackIdle()) {
                         phone_ai_reply_done_.store(false);
                         // Discard queued callers' audio captured during the reply: the
                         // first release is half duplex, with a fresh listening turn.
                         while (phone_bridge_->PopPhoneUplink()) {
                         }
-                        connection->SendStartListening(kListeningModeAutoStop);
+                        static_cast<AliyunProtocol*>(connection.get())->SendStartPhoneListening();
                         phone_ai_listening_.store(true);
                         ESP_LOGI(TAG, "PHONE_AI reply_drained listen_resumed epoch=%lu",
                                  (unsigned long)generation);

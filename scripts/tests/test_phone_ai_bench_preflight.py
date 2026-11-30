@@ -118,6 +118,7 @@ class PhoneAiBenchPreflightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             args = self.args(Path(directory))
             args.seconds = 20
+            args.hfp_address = "58:2A:BD:D5:C5:EE"
             args.collect_after_control_failure = True
             state = {"clock": 0, "ui": 0, "ended": False}
 
@@ -133,7 +134,7 @@ class PhoneAiBenchPreflightTests(unittest.TestCase):
                 state["ui"] += 1
                 if state["ended"]:
                     return "UI_STATUS ready=1 fresh=1 hfp=3 ai=1 "
-                return ("UI_STATUS ready=1 fresh=1 hfp=3 ai=3 " if state["ui"] <= 3 else
+                return ("UI_STATUS ready=1 fresh=1 hfp=3 ai=3 " if state["ui"] <= 5 else
                         "UI_STATUS ready=1 fresh=0 hfp=0 ai=3 ")
 
             with mock.patch.object(bench, "require_android"), \
@@ -143,6 +144,7 @@ class PhoneAiBenchPreflightTests(unittest.TestCase):
                  mock.patch.object(bench, "transcripts", return_value=[]), \
                  mock.patch.object(bench, "phone_status", return_value={"fresh": True, "phase": 4, "flags": 1}), \
                  mock.patch.object(bench, "last_ui", side_effect=ui), \
+                 mock.patch.object(bench, "last_gateway", return_value={"remote_sco": 2, "remote_fresh": True}), \
                  mock.patch.object(bench, "assess_session", return_value={"digital_session": "PASS"}), \
                  mock.patch.object(bench.time, "monotonic", side_effect=lambda: state["clock"]), \
                  mock.patch.object(bench.time, "sleep", side_effect=sleep), \

@@ -62,7 +62,7 @@ private:
 class PhoneAiPlayout {
 public:
     static constexpr size_t kRate = 24000, kFrame = kRate / 50;
-    static constexpr unsigned kBaseMs = 960, kMaximumMs = 2400;
+    static constexpr unsigned kBaseMs = 800, kRecoveryMs = 960, kMaximumMs = 2400;
     enum class Frame { Idle, Prefill, Audio, Refill };
     struct Stats {
         uint32_t received = 0, played = 0, underruns = 0;
@@ -74,7 +74,7 @@ public:
     void Reset() {
         queue_.Clear();
         stats_ = {};
-        active_ = done_ = playing_ = started_ = false;
+        active_ = done_ = playing_ = started_ = held_ = false;
         first_us_ = last_us_ = 0;
         first_samples_ = 0;
         target_ms_ = kBaseMs;
@@ -90,6 +90,9 @@ public:
         active_ = done_ = playing_ = false;
     }
     void Finish() { done_ = true; }
+    void Hold() { held_ = true; }
+    void Release() { held_ = false; }
+    bool held() const { return held_; }
     bool Push(const int16_t* pcm, size_t count, int64_t now_us) {
         if (!active_ || done_ || !count || !queue_.Push(pcm, count))
             return false;
@@ -104,7 +107,7 @@ public:
         stats_.received += count;
         if (!started_) {
             // Observe delivery falling behind realtime before the first word.
-            // A healthy stream starts with 960 ms; a slow stream needs reserve.
+            // A healthy stream starts with 800 ms; a slow stream needs reserve.
             // Recompute from current lag so catch-up can release a stale high
             // initial target. Once started, underrun recovery retains its own
             // larger reserve; delivery catch-up cannot shrink that reserve.
@@ -114,20 +117,29 @@ public:
         }
         return true;
     }
+    bool ReadyForPlayback(int64_t now_us) const {
+        if (!active_ || !stats_.received || !queue_.size())
+            return false;
+        if (done_ || playing_)
+            return true;
+        const size_t target_samples = target_ms_ * (kRate / 1000);
+        const bool initial_slack = !started_ && now_us - first_us_ >= 800000 &&
+                                   queue_.size() >= kBaseMs * (kRate / 1000) &&
+                                   queue_.size() + 2 * kFrame >= target_samples;
+        return queue_.size() >= target_samples || initial_slack;
+    }
     Frame Pop(int16_t* pcm, int64_t now_us) {
         std::fill(pcm, pcm + kFrame, 0);
         if (!active_ || !stats_.received || (done_ && !queue_.size()))
             return Frame::Idle;
+        if (held_)
+            return Frame::Prefill;
         if (!playing_) {
-            const size_t target_samples = target_ms_ * (kRate / 1000);
             // Once initial waiting approaches one second, do not wait an
             // entire cloud chunk merely to cover <=40ms of adaptive reserve.
-            // Keep the 960ms base, never apply this to recovery, and do not
+            // Keep the startup base, never apply this to recovery, and do not
             // impose a deadline that starts a genuinely slow stream too soon.
-            const bool initial_slack = !started_ && now_us - first_us_ >= 800000 &&
-                                       queue_.size() >= kBaseMs * (kRate / 1000) &&
-                                       queue_.size() + 2 * kFrame >= target_samples;
-            if (!done_ && queue_.size() < target_samples && !initial_slack) {
+            if (!ReadyForPlayback(now_us)) {
                 ++(started_ ? stats_.refill_frames : stats_.prefill_frames);
                 return started_ ? Frame::Refill : Frame::Prefill;
             }
@@ -141,7 +153,7 @@ public:
             playing_ = false;
             ++stats_.underruns;
             ++stats_.refill_frames;
-            target_ms_ = std::min(kMaximumMs, target_ms_ + kBaseMs);
+            target_ms_ = std::min(kMaximumMs, std::max(kRecoveryMs, target_ms_ + kRecoveryMs));
             return Frame::Refill;
         }
         const auto copied = queue_.Pop(pcm, kFrame);
@@ -150,6 +162,23 @@ public:
         stats_.minimum_queued = std::min<uint32_t>(stats_.minimum_queued, queue_.size());
         return Frame::Audio;
     }
+    // Transfer availability is independent of permission to play. The peer
+    // retains this reply inaudibly until COMMIT and owns all playout reserves.
+    Frame PopForward(int16_t* pcm, int64_t now_us) {
+        if (!active_ || !stats_.received || (done_ && !queue_.size()))
+            return Frame::Idle;
+        if (queue_.size() < kFrame && !done_)
+            return Frame::Prefill;
+        if (!started_) {
+            stats_.first_play_delay_ms = std::max<int64_t>(0, now_us - first_us_) / 1000;
+            started_ = true;
+        }
+        const auto copied = queue_.Pop(pcm, kFrame);
+        stats_.played += copied;
+        stats_.tail_padding += kFrame - copied;
+        return Frame::Audio;
+    }
+    bool done() const { return done_; }
     size_t size() const { return queue_.size(); }
     unsigned target_ms() const { return target_ms_; }
     bool drained() const { return done_ && !queue_.size(); }
@@ -158,7 +187,7 @@ public:
 private:
     PhonePcmRing queue_;
     Stats stats_;
-    bool active_ = false, done_ = false, playing_ = false, started_ = false;
+    bool active_ = false, done_ = false, playing_ = false, started_ = false, held_ = false;
     int64_t first_us_ = 0, last_us_ = 0;
     size_t first_samples_ = 0;
     unsigned target_ms_ = kBaseMs;

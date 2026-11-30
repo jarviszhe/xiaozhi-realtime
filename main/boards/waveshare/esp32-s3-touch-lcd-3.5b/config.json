@@ -8,6 +8,8 @@
             "sdkconfig_append": [
                 "CONFIG_GATEWAY_MANAGER=y",
                 "CONFIG_PHONE_BRIDGE_UART=n",
+                "CONFIG_PHONE_ESPNOW_PROBE=y",
+                "CONFIG_PHONE_ESPNOW_MEDIA=y",
                 "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y",
                 "CONFIG_ESP_CONSOLE_SECONDARY_NONE=y",
                 "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=32",
